@@ -44,46 +44,77 @@ function readFile(filePath) {
   });
 }
 
+function readChunk(filePath, position, length) {
+  return new Promise((resolve, reject) => {
+    wx.getFileSystemManager().readFile({
+      filePath,
+      position,
+      length,
+      success: (res) => resolve(res.data),
+      fail: reject,
+    });
+  });
+}
+
+const PART_SIZE = 5 * 1024 * 1024; // 小程序里一片 5MB 更稳，断了重传成本也低
+
 /**
- * 上传单个文件：先拿签名地址，再 PUT 上去。
- * 小程序不能像浏览器那样直传大文件，这里先按能跑通的方式做（≤100MB），
- * 超过的引导用户去网页端上传。
+ * 分片上传：切片 → 逐片 PUT → 合并。和网页端走同一套接口，500MB 视频也能传。
  */
 async function uploadFile(filePath, contentType, onProgress) {
   const size = await fileSize(filePath);
-  if (size > 100 * 1024 * 1024) {
-    throw new Error('小程序内单个文件上限 100MB，更大的视频请用网页端上传');
+  const limit = contentType.indexOf('video/') === 0 ? 500 * 1024 * 1024 : 20 * 1024 * 1024;
+  if (size > limit) {
+    throw new Error('文件超出上限（' + Math.round(limit / 1024 / 1024) + 'MB）');
   }
 
-  const name = filePath.split('/').pop();
-  const target = await request('/api/sign', {
+  const name = (filePath.split('/').pop() || 'file').replace(/[?#]/g, '');
+  const init = await request('/api/up/init', {
     method: 'POST',
-    data: { filename: name, contentType, size },
+    data: { filename: name, contentType, size, partSize: PART_SIZE },
   });
 
-  const buffer = await readFile(filePath);
+  const parts = [];
+  let sent = 0;
 
-  await new Promise((resolve, reject) => {
-    const task = wx.request({
-      url: target.uploadUrl,
-      method: 'PUT',
-      data: buffer,
-      header: { 'Content-Type': contentType },
-      success(res) {
-        if (res.statusCode >= 200 && res.statusCode < 300) resolve();
-        else reject(new Error('上传失败（' + res.statusCode + '）'));
-      },
-      fail(e) {
-        reject(new Error('上传失败：' + ((e && e.errMsg) || '')));
-      },
+  for (let i = 0; i < init.partCount; i++) {
+    const start = i * init.partSize;
+    const len = Math.min(init.partSize, size - start);
+    const buf = await readChunk(filePath, start, len);
+
+    const url =
+      config.BASE_URL +
+      '/api/up/part?key=' + encodeURIComponent(init.key) +
+      '&uploadId=' + encodeURIComponent(init.uploadId) +
+      '&part=' + (i + 1);
+
+    const res = await new Promise((resolve, reject) => {
+      wx.request({
+        url,
+        method: 'PUT',
+        data: buf,
+        header: { 'Content-Type': 'application/octet-stream' },
+        success(r) {
+          if (r.statusCode >= 200 && r.statusCode < 300 && r.data && r.data.etag) resolve(r.data);
+          else reject(new Error((r.data && r.data.error) || '上传失败（' + r.statusCode + '）'));
+        },
+        fail(e) {
+          reject(new Error('上传失败：' + ((e && e.errMsg) || '')));
+        },
+      });
     });
 
-    if (onProgress && task && task.onProgressUpdate) {
-      task.onProgressUpdate((res) => onProgress(res.progress / 100));
-    }
+    parts.push({ partNumber: i + 1, etag: res.etag });
+    sent += len;
+    if (onProgress) onProgress(sent / size);
+  }
+
+  const done = await request('/api/up/done', {
+    method: 'POST',
+    data: { key: init.key, uploadId: init.uploadId, parts, partCount: init.partCount },
   });
 
-  return target.publicUrl;
+  return done.publicUrl;
 }
 
 function createPage(payload) {

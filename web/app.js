@@ -47,26 +47,41 @@
 
   /* ---------------------------- 上传 ---------------------------- */
 
-  function putFile(url, file, headers, onProgress) {
+  var CHUNK = 20 * 1024 * 1024; // 20MB 一片
+
+  function putBlob(url, blob, onProgress) {
     return new Promise(function (resolve, reject) {
       var xhr = new XMLHttpRequest();
       xhr.open('PUT', url, true);
-      Object.keys(headers || {}).forEach(function (k) {
-        xhr.setRequestHeader(k, headers[k]);
-      });
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
       xhr.upload.onprogress = function (e) {
         if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
       };
       xhr.onload = function () {
-        if (xhr.status >= 200 && xhr.status < 300) resolve();
-        else reject(new Error('上传失败（' + xhr.status + '）'));
+        var body = {};
+        try { body = JSON.parse(xhr.responseText || '{}'); } catch (e) {}
+        if (xhr.status >= 200 && xhr.status < 300 && !body.error) resolve(body);
+        else reject(new Error(body.error || ('上传失败（' + xhr.status + '）')));
       };
       xhr.onerror = function () { reject(new Error('上传失败，请检查网络')); };
       xhr.ontimeout = function () { reject(new Error('上传超时')); };
-      xhr.send(file);
+      xhr.send(blob);
     });
   }
 
+  function paintProgress(block, percent) {
+    block.percent = Math.max(1, Math.min(100, Math.round(percent)));
+    if (block.barEl) block.barEl.style.width = block.percent + '%';
+    if (block.labelEl) {
+      block.labelEl.textContent =
+        (block.type === 'video' ? '🎬 ' : '') + block.name + ' · ' + block.percent + '%';
+    }
+  }
+
+  /**
+   * 分片上传：切片 → 逐片 PUT → 合并。
+   * 500MB 的视频切成 25 片，每片 20MB，绕开单次请求的体积上限。
+   */
   function uploadBlock(block, file) {
     block.status = 'uploading';
     block.percent = 0;
@@ -76,29 +91,58 @@
       block.preview = URL.createObjectURL(file);
     }
 
+    var total = file.size;
+    var contentType = file.type || guessType(file.name);
+    var init = null;
+    var parts = [];
+    var sent = 0;
+
     setHint('正在上传 ' + file.name + ' …');
     render();
 
-    var contentType = file.type || guessType(file.name);
-
-    return postJSON('/api/sign', {
+    return postJSON('/api/up/init', {
       filename: file.name,
       contentType: contentType,
-      size: file.size
+      size: total,
+      partSize: CHUNK
     })
-      .then(function (sign) {
-        if (sign.error) throw new Error(sign.error);
-        block.url = sign.publicUrl;
-        return putFile(sign.uploadUrl, file, sign.headers, function (p) {
-          block.percent = Math.max(1, Math.round(p * 100));
-          if (block.barEl) block.barEl.style.width = block.percent + '%';
-          if (block.labelEl) {
-            block.labelEl.textContent =
-              (block.type === 'video' ? '🎬 ' : '') + file.name + ' · ' + block.percent + '%';
-          }
-        });
+      .then(function (res) {
+        if (res.error) throw new Error(res.error);
+        init = res;
+
+        var chain = Promise.resolve();
+        for (var i = 0; i < res.partCount; i++) {
+          (function (idx) {
+            chain = chain.then(function () {
+              var start = idx * res.partSize;
+              var blob = file.slice(start, Math.min(start + res.partSize, total));
+              var url =
+                '/api/up/part?key=' + encodeURIComponent(res.key) +
+                '&uploadId=' + encodeURIComponent(res.uploadId) +
+                '&part=' + (idx + 1);
+
+              return putBlob(url, blob, function (p) {
+                paintProgress(block, (sent + p * blob.size) / total * 100);
+              }).then(function (resp) {
+                sent += blob.size;
+                parts.push({ partNumber: idx + 1, etag: resp.etag });
+              });
+            });
+          })(i);
+        }
+        return chain;
       })
       .then(function () {
+        return postJSON('/api/up/done', {
+          key: init.key,
+          uploadId: init.uploadId,
+          parts: parts,
+          partCount: init.partCount
+        });
+      })
+      .then(function (res) {
+        if (res.error) throw new Error(res.error);
+        block.url = res.publicUrl;
         block.status = 'done';
         block.percent = 100;
         if (block.barEl) block.barEl.style.width = '100%';
@@ -109,6 +153,9 @@
         block.error = err.message;
         setHint(err.message, true);
         render();
+        if (init) {
+          postJSON('/api/up/abort', { key: init.key, uploadId: init.uploadId });
+        }
       });
   }
 

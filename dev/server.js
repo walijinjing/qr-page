@@ -18,6 +18,7 @@ const WEB = path.join(ROOT, 'web');
 const DATA = path.join(ROOT, '.data');
 const KV_DIR = path.join(DATA, 'kv');
 const FILES_DIR = path.join(DATA, 'files');
+const PARTS_DIR = path.join(DATA, 'parts');
 const PORT = Number(process.env.PORT) || 8787;
 
 const MIME = {
@@ -63,6 +64,39 @@ const localFs = {
   },
   async read(relKey) {
     return fs.readFile(path.join(FILES_DIR, relKey));
+  },
+
+  /* ---------------- 分片：先落临时目录，合并时拼成完整文件 ---------------- */
+
+  async writePart(uploadId, partNumber, bytes) {
+    const dir = path.join(PARTS_DIR, String(uploadId).replace(/[^\w-]/g, ''));
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, String(partNumber).padStart(5, '0')), bytes);
+  },
+
+  async mergeParts(uploadId, relKey, partCount) {
+    const dir = path.join(PARTS_DIR, String(uploadId).replace(/[^\w-]/g, ''));
+    const target = path.join(FILES_DIR, relKey);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+
+    const handle = await fs.open(target, 'w');
+    let size = 0;
+    try {
+      for (let i = 1; i <= partCount; i++) {
+        const buf = await fs.readFile(path.join(dir, String(i).padStart(5, '0')));
+        await handle.write(buf);
+        size += buf.byteLength;
+      }
+    } finally {
+      await handle.close();
+    }
+    await fs.rm(dir, { recursive: true, force: true });
+    return size;
+  },
+
+  async dropParts(uploadId) {
+    const dir = path.join(PARTS_DIR, String(uploadId).replace(/[^\w-]/g, ''));
+    await fs.rm(dir, { recursive: true, force: true });
   },
 };
 

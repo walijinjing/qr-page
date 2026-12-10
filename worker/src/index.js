@@ -1,12 +1,17 @@
 import { createId, isValidId } from './ids.js';
 import { getPage, putPage, countView } from './store.js';
 import {
-  createUploadTarget,
-  putLocalObject,
+  initUpload,
+  putPart,
+  completeUpload,
+  abortUpload,
+  readObject,
   buildKey,
   extFor,
+  isValidKey,
   MAX_VIDEO_BYTES,
   MAX_IMAGE_BYTES,
+  PART_SIZE,
 } from './storage.js';
 import { renderPage, renderNotFound } from './render.js';
 
@@ -144,7 +149,9 @@ async function apiGetPage(id, env) {
   });
 }
 
-async function apiSign(request, env) {
+/* --------------------------- 分片上传 --------------------------- */
+
+async function apiInitUpload(request, env) {
   let body;
   try {
     body = await request.json();
@@ -166,16 +173,57 @@ async function apiSign(request, env) {
   }
 
   const key = buildKey(isVideo ? 'video' : 'image', extFor(body.filename, contentType));
-  const target = await createUploadTarget(env, { key, contentType });
-  return json(target);
+  const result = await initUpload(env, {
+    key,
+    contentType,
+    size,
+    partSize: body.partSize || PART_SIZE,
+  });
+  if (result.error) return fail(result.error, 413);
+  return json(result);
 }
 
-async function localUpload(request, env, url) {
-  if (env.STORAGE !== 'local') return fail('未开启本地上传', 403);
+async function apiPutPart(request, env, url) {
   const key = url.searchParams.get('key') || '';
-  if (!key || key.includes('..')) return fail('key 不合法');
-  const size = await putLocalObject(env, key, request);
-  return json({ ok: true, size });
+  const uploadId = url.searchParams.get('uploadId') || '';
+  const partNumber = Number(url.searchParams.get('part')) || 0;
+
+  if (!isValidKey(key)) return fail('key 不合法');
+  if (!uploadId) return fail('缺少 uploadId');
+  if (partNumber < 1 || partNumber > 200) return fail('分片序号不合法');
+
+  const result = await putPart(env, { key, uploadId, partNumber, request });
+  if (result.error) return fail(result.error);
+  return json(result);
+}
+
+async function apiUploadDone(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch (e) {
+    return fail('请求格式不对');
+  }
+
+  const key = String(body.key || '');
+  const uploadId = String(body.uploadId || '');
+  const parts = Array.isArray(body.parts) ? body.parts : [];
+  const partCount = Number(body.partCount) || parts.length;
+
+  if (!isValidKey(key)) return fail('key 不合法');
+  if (!uploadId) return fail('缺少 uploadId');
+  if (parts.length !== partCount) return fail('分片没收全');
+
+  const result = await completeUpload(env, { key, uploadId, parts, partCount });
+  return json(result);
+}
+
+async function apiUploadAbort(request, env) {
+  let body = {};
+  try {
+    body = await request.json();
+  } catch (e) {}
+  return json(await abortUpload(env, { key: String(body.key || ''), uploadId: String(body.uploadId || '') }));
 }
 
 async function showPage(id, env, ctx) {
@@ -214,12 +262,27 @@ export default {
         return await apiGetPage(path.slice('/api/page/'.length).replace(/\/$/, ''), env);
       }
 
-      if (path === '/api/sign' && request.method === 'POST') {
-        return await apiSign(request, env);
+      if (path === '/api/up/init' && request.method === 'POST') {
+        return await apiInitUpload(request, env);
       }
 
-      if (path === '/api/upload' && request.method === 'PUT') {
-        return await localUpload(request, env, url);
+      if (path === '/api/up/part' && request.method === 'PUT') {
+        return await apiPutPart(request, env, url);
+      }
+
+      if (path === '/api/up/done' && request.method === 'POST') {
+        return await apiUploadDone(request, env);
+      }
+
+      if (path === '/api/up/abort' && request.method === 'POST') {
+        return await apiUploadAbort(request, env);
+      }
+
+      if (path.startsWith('/f/') && (request.method === 'GET' || request.method === 'HEAD')) {
+        const key = path.slice(3).replace(/\/$/, '');
+        if (!isValidKey(key)) return new Response('Not Found', { status: 404 });
+        const res = await readObject(env, key, request);
+        return res || new Response('Not Found', { status: 404 });
       }
 
       if (path.startsWith('/p/')) {

@@ -20,26 +20,29 @@
 ```
                     ┌──────────────────────────────┐
   手机浏览器          │  Cloudflare Worker           │
-  上传文字/图片/视频 ─►│  /api/sign   签发直传地址     │
-                    │  /api/page   保存内容并返回短链│
+  小程序             │  /api/up/init  开分片会话     │
+  上传文字/图片/视频 ─►│  /api/up/part  边收边写 R2   │
+                    │  /api/up/done  合并成完整文件 │
+                    │  /api/page     保存内容并返回短链│
                     └───────┬──────────────┬───────┘
                             │              │
-                  预签名直传 │              │ 读写内容
+                  分片流式写入│              │ 读写内容
                             ▼              ▼
                       ┌──────────┐   ┌──────────┐
                       │ R2 对象存储│   │    KV    │
                       └──────────┘   └──────────┘
                             │
-   微信/支付宝扫一扫 ───────►│  GET /p/{id}  → 服务端直出 HTML
+                            │ GET /f/{key} 同域名输出（支持 Range，视频可拖动）
                             ▼
-                     直接看到图文 + 视频
+   微信/支付宝扫一扫 ──► GET /p/{id} → 服务端直出 HTML → 图文 + 视频
 ```
 
 三个关键设计：
 
-1. **大文件不经过服务器**。Worker 只签发 15 分钟有效的预签名 URL，浏览器直接 PUT 到 R2。500MB 视频也不占 Worker 的请求体（免费版上限 100MB）和 CPU 时间。
-2. **展示页服务端渲染**。`GET /p/{id}` 直接返回拼好的 HTML，零 JS 依赖。微信和支付宝的内置浏览器都能秒开，不会出现白屏等 JS 执行。
-3. **一个码两端通吃**。码里是标准 https 链接，微信、支付宝、系统相机扫出来都是同一套 H5，行为一致。
+1. **大文件走分片，不碰单次请求上限**。浏览器和小程序都按 20MB（小程序 5MB）切片，Worker 收到一片就写进 R2 的 multipart upload，最后合并。500MB 的视频分 25 片，每片都远低于 Workers 免费版 100MB 的请求体上限，而且**不需要任何 R2 密钥**——部署时少一步配置，克隆下来就能跑。
+2. **媒体和页面同域名**。图片视频不挂 `r2.dev`，而是由 `GET /f/{key}` 从 R2 读出来直接吐给浏览器（带 `Accept-Ranges`，视频能拖进度条）。这样"页面打得开的地方，图和视频一定也能加载"。
+3. **展示页服务端渲染**。`GET /p/{id}` 直接返回拼好的 HTML，零 JS 依赖。微信和支付宝的内置浏览器都能秒开，不会出现白屏等 JS 执行。
+4. **一个码两端通吃**。码里是标准 https 链接，微信、支付宝、系统相机扫出来都是同一套 H5，行为一致。
 
 ## 二维码可扫性（有测试数据）
 
@@ -61,13 +64,13 @@ qr-page/
 ├── worker/                Cloudflare Worker（后端 + 展示页渲染）
 │   ├── src/index.js       路由与接口
 │   ├── src/render.js      展示页 HTML（服务端直出）
-│   ├── src/storage.js     预签名上传（本地模式会退化成写磁盘）
+│   ├── src/storage.js     分片上传与媒体直出（本地模式退化成写磁盘）
 │   ├── src/store.js       内容读写（KV）
 │   ├── src/ids.js         6 位短 id
 │   └── wrangler.toml
 ├── web/                   上传端 H5（纯静态，无构建）
 │   ├── index.html
-│   ├── app.js             分块编辑 + 带进度上传 + 本地生成二维码
+│   ├── app.js             分块编辑 + 分片上传 + 本地生成二维码
 │   └── vendor/qrcode.js   qrcode-generator（MIT）
 ├── miniprogram/           微信小程序
 │   ├── pages/create/      创建内容
@@ -75,7 +78,7 @@ qr-page/
 │   └── utils/             接口封装、二维码绘制
 └── dev/                   本地开发与测试
     ├── server.js          把 Worker 跑在 node:http 上
-    └── e2e.test.js        33 项端到端断言
+    └── e2e.test.js        41 项端到端断言
 ```
 
 ## 快速开始（本地）
@@ -93,37 +96,28 @@ npm start          # → http://localhost:8787
 npm test
 ```
 
-33 项断言，覆盖建内容、参数校验、XSS 转义、上传签名、超限拒绝、404、以及**二维码在 200px / 150px 下仍可被识别**。
+41 项断言，覆盖建内容、参数校验、XSS 转义、分片上传、超限拒绝、媒体直出、404、以及**二维码在 200px / 150px 下仍可被识别**。
 
 ## 部署到 Cloudflare
 
-1. 建 KV 与 R2
-
 ```bash
-npx wrangler kv namespace create KV          # 拿到 id 填进 wrangler.toml
+npx wrangler kv namespace create KV          # 拿到 id 填进 worker/wrangler.toml
 npx wrangler r2 bucket create qr-page
+cd worker && npx wrangler deploy
 ```
 
-2. 给 R2 开公开访问（自定义域名或 `r2.dev`），把域名填到 `PUBLIC_BASE`。
+就这三步。分片上传用的是 R2 绑定（binding），**不需要建 R2 API Token，也不需要配 CORS**。
 
-3. 建 R2 API Token（对象读写权限），设置密钥：
+### 一定要绑自己的域名（重要）
 
-```bash
-npx wrangler secret put R2_ACCESS_KEY_ID
-npx wrangler secret put R2_SECRET_ACCESS_KEY
-```
+`*.workers.dev` 和 `*.r2.dev` 在国内**解析会被污染**，直接用这两个域名，手机扫码打不开。所以正式使用前：
 
-4. 部署
+1. 买个域名（任意域名商，几十块一年）
+2. 在 Cloudflare 里 Add a site，按提示把 NS 指过去
+3. Worker 详情页 → Settings → Domains & Routes → Add custom domain
+4. 把 `miniprogram/utils/config.js` 的 `BASE_URL` 换成你的域名
 
-```bash
-npx wrangler deploy --config worker/wrangler.toml
-```
-
-5. R2 的 CORS 需要允许你的站点发 PUT 请求：
-
-```json
-[{ "AllowedOrigins": ["https://你的域名"], "AllowedMethods": ["PUT", "GET"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 3600 }]
-```
+绑好之后页面和图片视频都在同一个域名下，不会再依赖 r2.dev。
 
 ## 小程序
 
@@ -131,11 +125,11 @@ npx wrangler deploy --config worker/wrangler.toml
 # 微信开发者工具 → 导入项目 → 目录选 miniprogram/
 ```
 
-- 改 `miniprogram/utils/config.js` 里的 `BASE_URL` 为你的 Worker 域名
-- `project.config.json` 里的 `appid` 换成自己的（现在是 `touristappid` 游客模式）
+- 改 `miniprogram/utils/config.js` 里的 `BASE_URL` 为你的域名
+- `project.config.json` 里的 `appid` 换成自己的
 - 正式发布前，把域名加到小程序后台「开发管理 → 服务器域名 → request 合法域名」
 
-小程序内单文件上限 100MB，更大的视频走网页端（支持到 500MB）。
+小程序和网页端走同一套分片接口，单文件同样支持到 **500MB**（图片 20MB）。
 
 ## 成本
 
@@ -152,15 +146,17 @@ R2 出网不收费这点很关键：视频被反复播放也不会产生流量�
 ## 已知限制
 
 - 二维码是**标准 https 短链**。微信扫普通链接会打开内置浏览器，顶部有一条"网页由 xxx 提供"的地址栏。想让它直接进小程序页面、去掉这条栏，需要把域名 ICP 备案，然后在微信后台配置「扫普通链接二维码打开小程序」—— 代码不用改，只改配置。
-- 内容谁都能看，没有密码保护、没有过期时间、没有删除入口（后续可加）。
+- **必须绑自定义域名**：`*.workers.dev`、`*.r2.dev` 在国内解析被污染，手机扫码打不开。详见上面「一定要绑自己的域名」。
+- 内容谁都能看，没有密码保护、没有过期时间、没有删除入口（后续可加）。没有做内容安全审核，如果要给他人开放上传，需要接微信的 `msgSecCheck`。
 - 一个码对应一份内容，改内容要重新生成码。
 
 ## Roadmap
 
 - [ ] 内容编辑与删除（管理口令）
 - [ ] 访问密码 / 有效期
-- [ ] 小程序端大文件分片上传
+- [x] 小程序端大文件分片上传
 - [ ] 微信「扫普通链接二维码打开小程序」配置指引
+- [ ] 断点续传（记下已传分片，中断后接着传）
 - [ ] 访问统计看板
 
 ## 许可

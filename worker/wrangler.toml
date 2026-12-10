@@ -11,14 +11,20 @@ binding = "ASSETS"
 # 内容存储（wrangler kv namespace create KV 之后把 id 填进来）
 [[kv_namespaces]]
 binding = "KV"
-id = "REPLACE_WITH_YOUR_KV_ID"
+id = "7bcd9bd2502c4bafa207e81cfed9ed80"
 
 [vars]
 STORAGE = "r2"
-R2_ACCOUNT_ID = "REPLACE_WITH_YOUR_ACCOUNT_ID"
+R2_ACCOUNT_ID = "6570a536447206a4c1b4cf2503a6102f"
 R2_BUCKET = "qr-page"
-# R2 的公开访问域名，例如 https://cdn.example.com 或 https://pub-xxxx.r2.dev
-PUBLIC_BASE = "REPLACE_WITH_YOUR_R2_PUBLIC_DOMAIN"
+# 留空表示媒体走本站 /f/ 输出（推荐：国内访问 R2 的 r2.dev 域名同样会被解析污染）
+# 如果你有自己的 CDN 域名，填进去即可
+PUBLIC_BASE = ""
+
+# 分片上传直接写 R2，不需要 S3 密钥
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "qr-page"
 
 # 密钥不要写在这里，用：
 #   wrangler secret put R2_ACCESS_KEY_ID

@@ -30,6 +30,7 @@ function check(name, ok, extra) {
 function makeEnv() {
   const kv = new Map();
   const files = new Map();
+  const parts = new Map();
   return {
     STORAGE: 'local',
     PUBLIC_BASE: '',
@@ -50,8 +51,35 @@ function makeEnv() {
       async read(key) {
         return files.get(key);
       },
+      async writePart(uploadId, partNumber, bytes) {
+        parts.set(uploadId + ':' + partNumber, bytes);
+      },
+      async mergeParts(uploadId, key, partCount) {
+        const bufs = [];
+        let size = 0;
+        for (let i = 1; i <= partCount; i++) {
+          const b = parts.get(uploadId + ':' + i);
+          if (!b) throw new Error('缺分片 ' + i);
+          bufs.push(b);
+          size += b.byteLength;
+        }
+        const out = new Uint8Array(size);
+        let off = 0;
+        for (const b of bufs) {
+          out.set(b, off);
+          off += b.byteLength;
+        }
+        files.set(key, out);
+        return size;
+      },
+      async dropParts(uploadId) {
+        for (const k of [...parts.keys()]) {
+          if (k.startsWith(uploadId + ':')) parts.delete(k);
+        }
+      },
     },
     _files: files,
+    _parts: parts,
   };
 }
 
@@ -185,41 +213,90 @@ async function main() {
     check(name, r.status === expectStatus, '状态码 ' + r.status);
   }
 
-  console.log('\n[5] 上传签名');
-  const signImage = await (await call(env, '/api/sign', {
+  console.log('\n[5] 分片上传：开工');
+  const upImage = await (await call(env, '/api/up/init', {
     method: 'POST',
     ...jsonBody({ filename: 'a.JPG', contentType: 'image/jpeg', size: 2 * 1024 * 1024 }),
   })).json();
-  check('图片能拿到上传地址', !!signImage.uploadUrl && !!signImage.publicUrl);
-  check('key 按 i/年月 归档', /^i\/\d{6}\/[a-f0-9]{16}\.jpg$/.test(signImage.key || ''), signImage.key);
+  check('图片能开会话', !!upImage.uploadId && !!upImage.publicUrl);
+  check('key 按 i/年月 归档', /^i\/\d{6}\/[a-f0-9]{16}\.jpg$/.test(upImage.key || ''), upImage.key);
+  check('小图只分 1 片', upImage.partCount === 1, 'partCount=' + upImage.partCount);
 
-  const signVideo = await (await call(env, '/api/sign', {
+  const upVideo = await (await call(env, '/api/up/init', {
     method: 'POST',
     ...jsonBody({ filename: 'v.mp4', contentType: 'video/mp4', size: 500 * 1024 * 1024 }),
   })).json();
-  check('500MB 视频允许', !!signVideo.uploadUrl);
-  check('视频 key 以 v/ 开头', /^v\//.test(signVideo.key || ''), signVideo.key);
+  check('500MB 视频允许上传', !!upVideo.uploadId);
+  check('视频 key 以 v/ 开头', /^v\//.test(upVideo.key || ''), upVideo.key);
+  check('500MB 切成 25 片', upVideo.partCount === 25 && upVideo.partSize === 20 * 1024 * 1024,
+    upVideo.partCount + ' 片 × ' + upVideo.partSize / 1024 / 1024 + 'MB');
 
-  const tooBig = await call(env, '/api/sign', {
+  const tinyPart = await (await call(env, '/api/up/init', {
+    method: 'POST',
+    ...jsonBody({ filename: 'b.mp4', contentType: 'video/mp4', size: 60 * 1024 * 1024, partSize: 1024 }),
+  })).json();
+  check('分片大小有下限（不小于 5MB）', tinyPart.partSize === 5 * 1024 * 1024, tinyPart.partSize);
+
+  const tooBig = await call(env, '/api/up/init', {
     method: 'POST',
     ...jsonBody({ filename: 'v.mp4', contentType: 'video/mp4', size: 501 * 1024 * 1024 }),
   });
   check('超过 500MB 被拒', tooBig.status === 413);
 
-  const badType = await call(env, '/api/sign', {
+  const badType = await call(env, '/api/up/init', {
     method: 'POST',
     ...jsonBody({ filename: 'a.exe', contentType: 'application/x-msdownload', size: 1024 }),
   });
   check('非图片视频被拒', badType.status === 400);
 
-  console.log('\n[6] 本地上传');
-  const putRes = await call(env, signImage.uploadUrl, {
+  console.log('\n[6] 分片上传：收片与合并');
+  const part1 = await call(
+    env,
+    '/api/up/part?key=' + encodeURIComponent(upImage.key) +
+      '&uploadId=' + encodeURIComponent(upImage.uploadId) + '&part=1',
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: new Uint8Array([1, 2, 3, 4, 5]),
+    }
+  );
+  const part1Body = await part1.json();
+  check('单片的字节收下了', part1.status === 200 && !!part1Body.etag, part1Body.etag);
+
+  const badKeyPart = await call(env, '/api/up/part?key=hack&uploadId=x&part=1', {
     method: 'PUT',
-    headers: { 'Content-Type': 'image/jpeg' },
-    body: new Uint8Array([1, 2, 3, 4, 5]),
+    body: new Uint8Array([1]),
   });
-  check('PUT 上传成功', putRes.status === 200);
-  check('文件落盘了', env._files.has(signImage.key) && env._files.get(signImage.key).length === 5);
+  check('伪造 key 被拒', badKeyPart.status === 400);
+
+  const done = await (await call(env, '/api/up/done', {
+    method: 'POST',
+    ...jsonBody({
+      key: upImage.key,
+      uploadId: upImage.uploadId,
+      parts: [{ partNumber: 1, etag: part1Body.etag }],
+      partCount: 1,
+    }),
+  })).json();
+  check('合并成功并返回地址', done.ok === true && /\/f\/i\//.test(done.publicUrl || ''), done.publicUrl);
+  check('文件落盘且长度正确', env._files.get(upImage.key)?.length === 5);
+
+  const fileRes = await call(env, done.publicUrl);
+  const fileBytes = new Uint8Array(await fileRes.arrayBuffer());
+  check(
+    '媒体从本站 /f/ 输出（不依赖 r2.dev）',
+    fileRes.status === 200 && fileRes.headers.get('Content-Type') === 'image/jpeg' &&
+      fileBytes.length === 5 && fileBytes[4] === 5
+  );
+
+  const badFileRes = await call(env, '/f/i/202612/notakey.jpg');
+  check('非法文件路径 404', badFileRes.status === 404);
+
+  const missingPart = await call(env, '/api/up/done', {
+    method: 'POST',
+    ...jsonBody({ key: upImage.key, uploadId: upImage.uploadId, parts: [], partCount: 1 }),
+  });
+  check('分片不全时拒绝合并', missingPart.status === 400);
 
   console.log('\n[7] 不存在的内容');
   const notFoundApi = await call(env, '/api/page/zzzzzz');
