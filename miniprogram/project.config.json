@@ -1,0 +1,18 @@
+{
+  "description": "扫码即看：图文视频生成二维码",
+  "appid": "touristappid",
+  "projectname": "qr-page",
+  "compileType": "miniprogram",
+  "libVersion": "3.5.5",
+  "miniprogramRoot": "./",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "nodeModules": false,
+    "checkSiteMap": false
+  },
+  "condition": {}
+}

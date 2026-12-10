@@ -1,0 +1,19 @@
+{
+  "name": "qr-page",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "把文字、图片、视频做成一个二维码，微信与支付宝扫一扫直达内容",
+  "scripts": {
+    "start": "node dev/server.js",
+    "test": "node dev/e2e.test.js"
+  },
+  "dependencies": {
+    "aws4fetch": "^1.0.20"
+  },
+  "devDependencies": {
+    "jsqr": "^1.4.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "license": "MIT"
+}

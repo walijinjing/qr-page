@@ -1,0 +1,25 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "qr-page"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# 静态前端：web 目录里的 index.html / app.js / style.css / vendor
+[assets]
+directory = "../web"
+binding = "ASSETS"
+
+# 内容存储（wrangler kv namespace create KV 之后把 id 填进来）
+[[kv_namespaces]]
+binding = "KV"
+id = "REPLACE_WITH_YOUR_KV_ID"
+
+[vars]
+STORAGE = "r2"
+R2_ACCOUNT_ID = "REPLACE_WITH_YOUR_ACCOUNT_ID"
+R2_BUCKET = "qr-page"
+# R2 的公开访问域名，例如 https://cdn.example.com 或 https://pub-xxxx.r2.dev
+PUBLIC_BASE = "REPLACE_WITH_YOUR_R2_PUBLIC_DOMAIN"
+
+# 密钥不要写在这里，用：
+#   wrangler secret put R2_ACCESS_KEY_ID
+#   wrangler secret put R2_SECRET_ACCESS_KEY

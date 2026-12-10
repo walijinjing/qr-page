@@ -1,0 +1,64 @@
+<view class="page">
+
+  <view class="hd">
+    <text class="hd__t">看内容</text>
+    <text class="hd__s">扫描内容二维码，直接查看</text>
+  </view>
+
+  <view wx:if="{{status === 'idle'}}" class="card scan-card" bindtap="scan">
+    <view class="scan-icon">
+      <view class="corner corner--tl"></view>
+      <view class="corner corner--tr"></view>
+      <view class="corner corner--bl"></view>
+      <view class="corner corner--br"></view>
+      <view class="scan-line"></view>
+    </view>
+    <text class="scan-t">点一下开始扫描</text>
+    <text class="scan-s">相机扫描，或从相册选二维码图片</text>
+  </view>
+
+  <view wx:if="{{status === 'loading'}}" class="card center">
+    <text class="dim">正在加载内容…</text>
+  </view>
+
+  <view wx:if="{{status === 'error'}}" class="card center">
+    <text class="err">{{error}}</text>
+    <button class="ghost retry" bindtap="retry">重试</button>
+  </view>
+
+  <block wx:if="{{status === 'done' && page}}">
+    <view class="card">
+      <view class="title-t">{{page.title}}</view>
+      <view class="meta">{{page.views}} 次浏览</view>
+
+      <block wx:for="{{page.blocks}}" wx:key="index">
+        <text wx:if="{{item.type === 'text'}}" class="p" user-select>{{item.text}}</text>
+
+        <image
+          wx:if="{{item.type === 'image'}}"
+          class="img"
+          src="{{item.url}}"
+          mode="widthFix"
+          data-url="{{item.url}}"
+          bindtap="previewImage"
+        />
+
+        <video
+          wx:if="{{item.type === 'video'}}"
+          class="video"
+          src="{{item.url}}"
+          poster="{{item.poster}}"
+          controls
+          show-center-play-btn
+          object-fit="contain"
+        />
+      </block>
+    </view>
+
+    <view class="acts">
+      <button class="ghost" bindtap="copyLink">复制链接</button>
+      <button class="ghost" bindtap="scan">再扫一个</button>
+    </view>
+  </block>
+
+</view>

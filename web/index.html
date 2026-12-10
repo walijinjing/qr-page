@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>扫码即看 · 图文视频做成二维码</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="hd">
+  <h1>扫码即看</h1>
+  <p>文字、图片、视频做成一个二维码，微信和支付宝扫一扫直接打开</p>
+</header>
+
+<main>
+  <section class="card" id="form">
+    <input id="title" class="title" maxlength="80" placeholder="给它起个标题" autocomplete="off">
+
+    <div id="blocks" class="blocks">
+      <p class="empty" id="empty">还没有内容，从下面添加文字、图片或视频</p>
+    </div>
+
+    <div class="adds">
+      <button type="button" class="add" data-add="text">＋ 文字</button>
+      <button type="button" class="add" data-add="image">＋ 图片</button>
+      <button type="button" class="add" data-add="video">＋ 视频</button>
+    </div>
+
+    <input type="file" id="fileImage" accept="image/*" multiple hidden>
+    <input type="file" id="fileVideo" accept="video/*" hidden>
+
+    <button id="submit" class="primary">生成二维码</button>
+    <p class="hint" id="hint">图片单张 ≤ 20MB，视频 ≤ 500MB</p>
+  </section>
+
+  <section class="card result" id="result" hidden>
+    <div class="qrbox">
+      <canvas id="qr" width="640" height="640"></canvas>
+    </div>
+    <p class="url" id="url"></p>
+    <p class="qrinfo" id="qrinfo"></p>
+    <div class="acts">
+      <button type="button" id="copy">复制链接</button>
+      <button type="button" id="download">下载二维码</button>
+      <a id="preview" href="#" target="_blank" rel="noopener">预览</a>
+    </div>
+    <p class="hint">打开微信或支付宝「扫一扫」，正对屏幕即可</p>
+  </section>
+</main>
+
+<footer class="ft">
+  开源项目，欢迎 star ·
+  <a href="https://github.com/" id="repo" target="_blank" rel="noopener">GitHub</a>
+</footer>
+
+<script src="/vendor/qrcode.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

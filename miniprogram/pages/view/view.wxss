@@ -1,0 +1,117 @@
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 60rpx 28rpx;
+}
+
+.dim {
+  color: #8f95a3;
+  font-size: 28rpx;
+}
+
+.err {
+  color: #e05b5b;
+  font-size: 28rpx;
+  text-align: center;
+}
+
+.retry {
+  margin-top: 24rpx;
+  width: 240rpx;
+}
+
+.scan-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 60rpx 28rpx 50rpx;
+}
+
+.scan-icon {
+  position: relative;
+  width: 140rpx;
+  height: 140rpx;
+}
+
+.corner {
+  position: absolute;
+  width: 40rpx;
+  height: 40rpx;
+  border: 6rpx solid #5b5bd6;
+}
+
+.corner--tl { left: 0; top: 0; border-right: none; border-bottom: none; border-top-left-radius: 14rpx; }
+.corner--tr { right: 0; top: 0; border-left: none; border-bottom: none; border-top-right-radius: 14rpx; }
+.corner--bl { left: 0; bottom: 0; border-right: none; border-top: none; border-bottom-left-radius: 14rpx; }
+.corner--br { right: 0; bottom: 0; border-left: none; border-top: none; border-bottom-right-radius: 14rpx; }
+
+.scan-line {
+  position: absolute;
+  left: 18rpx;
+  right: 18rpx;
+  top: 66rpx;
+  height: 6rpx;
+  border-radius: 6rpx;
+  background: linear-gradient(90deg, rgba(91, 91, 214, 0.08), #5b5bd6, rgba(91, 91, 214, 0.08));
+}
+
+.scan-t {
+  margin-top: 30rpx;
+  font-size: 34rpx;
+  font-weight: 600;
+  color: #5b5bd6;
+}
+
+.scan-s {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #9aa0ad;
+}
+
+.title-t {
+  font-size: 40rpx;
+  font-weight: 700;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.meta {
+  margin: 10rpx 0 24rpx;
+  font-size: 24rpx;
+  color: #9aa0ad;
+}
+
+.p {
+  display: block;
+  font-size: 30rpx;
+  line-height: 1.85;
+  color: #33373f;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin-bottom: 24rpx;
+}
+
+.img {
+  width: 100%;
+  border-radius: 16rpx;
+  margin-bottom: 24rpx;
+  display: block;
+}
+
+.video {
+  width: 100%;
+  height: 420rpx;
+  border-radius: 16rpx;
+  margin-bottom: 24rpx;
+  background: #000;
+}
+
+.acts {
+  display: flex;
+  margin-bottom: 40rpx;
+}
+
+.acts .ghost + .ghost {
+  margin-left: 20rpx;
+}

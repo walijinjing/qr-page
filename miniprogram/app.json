@@ -1,0 +1,25 @@
+{
+  "pages": [
+    "pages/create/create",
+    "pages/view/view"
+  ],
+  "window": {
+    "backgroundTextStyle": "dark",
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTitleText": "扫码即看",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f5f6f8"
+  },
+  "tabBar": {
+    "color": "#9aa0ad",
+    "selectedColor": "#5b5bd6",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/create/create", "text": "创建" },
+      { "pagePath": "pages/view/view", "text": "查看" }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

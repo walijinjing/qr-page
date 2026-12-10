@@ -1,0 +1,141 @@
+.title {
+  width: 100%;
+  height: 96rpx;
+  border-bottom: 2rpx solid #eef0f4;
+  font-size: 38rpx;
+  font-weight: 600;
+}
+
+.block {
+  position: relative;
+  margin-top: 20rpx;
+  padding: 16rpx;
+  border: 2rpx solid #eef0f4;
+  border-radius: 18rpx;
+  background: #fafbfe;
+}
+
+.block__del {
+  position: absolute;
+  right: 8rpx;
+  top: 8rpx;
+  width: 48rpx;
+  height: 48rpx;
+  line-height: 48rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.05);
+  color: #9aa0ad;
+  font-size: 26rpx;
+  z-index: 2;
+}
+
+.ta {
+  width: 100%;
+  min-height: 120rpx;
+  font-size: 30rpx;
+  line-height: 1.7;
+  padding-right: 40rpx;
+  box-sizing: border-box;
+}
+
+.thumb {
+  width: 100%;
+  height: 320rpx;
+  border-radius: 14rpx;
+  display: block;
+}
+
+.fname {
+  font-size: 28rpx;
+  color: #6f7583;
+  padding: 12rpx 4rpx;
+  word-break: break-all;
+}
+
+.bar {
+  height: 8rpx;
+  border-radius: 8rpx;
+  background: #e8eaf0;
+  overflow: hidden;
+  margin-top: 12rpx;
+}
+
+.bar__i {
+  height: 100%;
+  background: #5b5bd6;
+  transition: width 0.2s;
+}
+
+.fail {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #e05b5b;
+}
+
+.empty {
+  margin-top: 20rpx;
+  padding: 40rpx 0;
+  text-align: center;
+  font-size: 26rpx;
+  color: #9aa0ad;
+  border: 2rpx dashed #e8eaf0;
+  border-radius: 18rpx;
+}
+
+.adds {
+  display: flex;
+  margin-top: 24rpx;
+}
+
+.add {
+  flex: 1;
+  height: 84rpx;
+  line-height: 84rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: #3f4453;
+  border: 2rpx dashed #e0e3ec;
+  border-radius: 16rpx;
+}
+
+.add + .add {
+  margin-left: 16rpx;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.qr {
+  width: 520rpx;
+  height: 520rpx;
+  background: #ffffff;
+  border-radius: 16rpx;
+}
+
+.url {
+  margin-top: 20rpx;
+  font-size: 24rpx;
+  color: #8f95a3;
+  word-break: break-all;
+  text-align: center;
+}
+
+.info {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #a8adb8;
+}
+
+.acts {
+  display: flex;
+  width: 100%;
+  margin-top: 24rpx;
+}
+
+.acts .ghost + .ghost {
+  margin-left: 20rpx;
+}

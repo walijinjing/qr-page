@@ -1,0 +1,73 @@
+<view class="page">
+
+  <view class="hd">
+    <text class="hd__t">扫码即看</text>
+    <text class="hd__s">文字、图片、视频做成一个二维码</text>
+  </view>
+
+  <view class="card">
+    <input
+      class="title"
+      placeholder="给它起个标题"
+      value="{{title}}"
+      bindinput="onTitle"
+      maxlength="80"
+      placeholder-class="ph"
+    />
+
+    <view wx:for="{{blocks}}" wx:key="key" class="block">
+      <view class="block__del" data-index="{{index}}" catchtap="removeBlock">✕</view>
+
+      <textarea
+        wx:if="{{item.type === 'text'}}"
+        class="ta"
+        placeholder="写点什么…"
+        placeholder-class="ph"
+        value="{{item.text}}"
+        data-index="{{index}}"
+        bindinput="onTextInput"
+        maxlength="5000"
+        auto-height
+      />
+
+      <image
+        wx:if="{{item.type === 'image'}}"
+        class="thumb"
+        src="{{item.preview || item.url}}"
+        mode="aspectFill"
+      />
+
+      <view wx:if="{{item.type === 'video'}}" class="fname">🎬 {{item.name}}</view>
+
+      <view wx:if="{{item.status === 'uploading'}}" class="bar">
+        <view class="bar__i" style="width:{{item.percent}}%"></view>
+      </view>
+
+      <view wx:if="{{item.status === 'failed'}}" class="fail">{{item.error}}</view>
+    </view>
+
+    <view wx:if="{{!blocks.length}}" class="empty">还没有内容，从下面添加</view>
+
+    <view class="adds">
+      <view class="add" bindtap="addText">＋ 文字</view>
+      <view class="add" bindtap="chooseImages">＋ 图片</view>
+      <view class="add" bindtap="chooseVideo">＋ 视频</view>
+    </view>
+
+    <button class="primary" bindtap="submit" loading="{{busy}}" disabled="{{busy}}">生成二维码</button>
+
+    <view class="hint">小程序内单文件上限 100MB，更大的视频请用网页端</view>
+  </view>
+
+  <view class="card result" wx:if="{{resultUrl}}">
+    <canvas type="2d" id="qrCanvas" class="qr" bindtap="previewQr"></canvas>
+    <view class="url">{{resultUrl}}</view>
+    <view class="info">{{resultInfo}}</view>
+    <view class="acts">
+      <button class="ghost" bindtap="copyUrl">复制链接</button>
+      <button class="ghost" bindtap="saveQr">保存二维码</button>
+    </view>
+    <view class="hint">用微信或支付宝「扫一扫」正对屏幕</view>
+  </view>
+
+</view>
