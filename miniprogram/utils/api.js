@@ -1,14 +1,35 @@
 const config = require('./config.js');
 
+/** 会话令牌：认领过 openid 的页面靠它证明"我是主人" */
+let sessionToken = '';
+try {
+  sessionToken = wx.getStorageSync('qr_token') || '';
+} catch (e) {
+  sessionToken = '';
+}
+
+function setToken(token) {
+  sessionToken = token || '';
+  try {
+    if (token) wx.setStorageSync('qr_token', token);
+    else wx.removeStorageSync('qr_token');
+  } catch (e) {
+    /* 存不进去也不影响本次会话 */
+  }
+}
+
 /** 统一请求封装 */
 function request(path, options) {
   const opts = options || {};
+  const header = Object.assign({ 'Content-Type': 'application/json' }, opts.header || {});
+  if (sessionToken) header.Authorization = 'Bearer ' + sessionToken;
+
   return new Promise((resolve, reject) => {
     wx.request({
       url: config.BASE_URL + path,
       method: opts.method || 'GET',
       data: opts.data,
-      header: opts.header || { 'Content-Type': 'application/json' },
+      header,
       success(res) {
         if (res.statusCode >= 200 && res.statusCode < 300) {
           resolve(res.data);
@@ -125,6 +146,34 @@ function getPage(id) {
   return request('/api/page/' + id);
 }
 
+/** 用 wx.login 的 code 换 openid 和会话令牌 */
+function wxLogin() {
+  return new Promise((resolve, reject) => {
+    wx.login({
+      success(r) {
+        if (!r.code) {
+          reject(new Error('没拿到微信登录码'));
+          return;
+        }
+        request('/api/wx/login', { method: 'POST', data: { code: r.code } })
+          .then((res) => {
+            setToken(res.token);
+            resolve(res);
+          })
+          .catch(reject);
+      },
+      fail(e) {
+        reject(new Error('微信登录失败：' + ((e && e.errMsg) || '')));
+      },
+    });
+  });
+}
+
+/** 认领：把当前微信写成这一页的主人，之后只有本人能看 */
+function claimPage(id) {
+  return request('/api/page/' + id + '/claim', { method: 'POST' });
+}
+
 /** 私密内容：输口令换正文 */
 function unlockPage(id, pin) {
   return request('/api/page/' + id + '/unlock', { method: 'POST', data: { pin } });
@@ -146,6 +195,9 @@ module.exports = {
   createPage,
   getPage,
   unlockPage,
+  wxLogin,
+  claimPage,
+  setToken,
   extractId,
   BASE_URL: config.BASE_URL,
 };

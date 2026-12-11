@@ -26,6 +26,11 @@
     <button class="ghost retry" bindtap="retry">重试</button>
   </view>
 
+  <view wx:if="{{status === 'forbidden'}}" class="card">
+    <view class="title-t">只有本人能看</view>
+    <text class="dim">这一页已经绑定到主人的微信了，换台手机或换个微信号都打不开。</text>
+  </view>
+
   <view wx:if="{{status === 'locked'}}" class="card">
     <view class="title-t">这份内容是私密的</view>
     <text class="dim">输入 4-8 位数字口令查看。内容不在页面里，输对才会下发。</text>
@@ -44,6 +49,9 @@
     <button class="primary" bindtap="unlock" loading="{{unlocking}}" disabled="{{unlocking}}">
       {{unlocking ? '校验中…' : '打开'}}
     </button>
+    <view class="claim-tip" bindtap="claim">
+      {{claiming ? '认领中…' : '这是我的：认领到我的微信，以后不用输口令'}}
+    </view>
   </view>
 
   <block wx:if="{{status === 'done' && page}}">
