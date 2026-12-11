@@ -130,7 +130,10 @@ function validatePage(input) {
     if (!/^\d{4,8}$/.test(pin)) return { error: '口令只能是 4-8 位数字' };
   }
 
-  return { title, blocks, pin };
+  // 可选：纯图模式，页面上不显示标题、日期、页脚
+  const bare = input.bare === true || input.bare === 'true';
+
+  return { title, blocks, pin, bare };
 }
 
 /* ------------------------------ 接口 ------------------------------ */
@@ -154,6 +157,7 @@ async function apiCreatePage(request, env) {
     views: 0,
   };
   if (result.pin) page.pin = await hashPin(result.pin);
+  if (result.bare) page.bare = true;
 
   await putPage(env, page);
 
@@ -164,6 +168,7 @@ async function apiCreatePage(request, env) {
     title: page.title,
     blockCount: page.blocks.length,
     locked: !!page.pin,
+    bare: !!page.bare,
   });
 }
 
@@ -182,6 +187,7 @@ async function apiGetPage(id, env) {
     blocks: page.blocks,
     createdAt: page.createdAt,
     views: page.views || 0,
+    bare: !!page.bare,
   });
 }
 
@@ -190,7 +196,7 @@ async function apiUnlockPage(request, id, env) {
   const page = await getPage(env, id);
   if (!page) return fail('内容不存在', 404);
   if (!page.pin) {
-    return json({ id: page.id, title: page.title, blocks: page.blocks, createdAt: page.createdAt });
+    return json({ id: page.id, title: page.title, blocks: page.blocks, createdAt: page.createdAt, bare: !!page.bare });
   }
 
   let body;
@@ -209,6 +215,7 @@ async function apiUnlockPage(request, id, env) {
     blocks: page.blocks,
     createdAt: page.createdAt,
     views: page.views || 0,
+    bare: !!page.bare,
   });
 }
 

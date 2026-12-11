@@ -48,8 +48,8 @@
 
   <block wx:if="{{status === 'done' && page}}">
     <view class="card">
-      <view class="title-t">{{page.title}}</view>
-      <view class="meta">{{page.views}} 次浏览</view>
+      <view wx:if="{{!page.bare}}" class="title-t">{{page.title}}</view>
+      <view wx:if="{{!page.bare && page.views}}" class="meta">{{page.views}} 次浏览</view>
 
       <block wx:for="{{page.blocks}}" wx:key="index">
         <text wx:if="{{item.type === 'text'}}" class="p" user-select>{{item.text}}</text>

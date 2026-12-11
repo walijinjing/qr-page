@@ -98,51 +98,23 @@ h1{font-size:24px;line-height:1.4;margin:0 0 10px;letter-spacing:.2px;word-break
   .lock button{background:#e8eaef;color:#171a20}
 }
 .foot{max-width:680px;margin:0 auto;padding:18px;text-align:center;font-size:12px;color:#a8adb8;line-height:1.7}
+/* 纯图模式：不显示标题、日期、页脚，图片铺满 */
+body.bare{background:#fff}
+body.bare .wrap{max-width:100%;padding:0}
+body.bare .card{background:transparent;border-radius:0;padding:0;box-shadow:none}
+body.bare .m{margin:0}
+body.bare .m img,body.bare .m video{border-radius:0}
+body.bare .t{margin:16px 16px 0}
 @media (prefers-color-scheme:dark){
   body{background:#101216;color:#e8eaef}
   .card{background:#191c22;box-shadow:none}
   .t{color:#cfd4de}
   .meta{color:#7b8291}
+  body.bare{background:#0e1015}
 }
 `;
 
-export function renderPage(page) {
-  const title = escapeHtml(page.title || '未命名内容');
-  const blocks = (page.blocks || []).map(renderBlock).join('\n');
-  const date = formatDate(page.createdAt);
-  const views = page.views ? `<span>${page.views} 次浏览</span>` : '';
-  const desc = (page.blocks || [])
-    .filter((b) => b.type === 'text')
-    .map((b) => b.text)
-    .join(' ')
-    .slice(0, 80);
-
-  return `<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
-<title>${title}</title>
-<meta name="description" content="${escapeHtml(desc)}">
-<meta property="og:title" content="${title}">
-<meta property="og:description" content="${escapeHtml(desc)}">
-<meta property="og:type" content="article">
-<meta name="robots" content="noindex,nofollow,noarchive">
-<style>${CSS}</style>
-</head>
-<body>
-<div class="wrap">
-  <div class="card">
-    <h1>${title}</h1>
-    <div class="meta"><span>${date}</span>${views}</div>
-    <article>
-${blocks}
-    </article>
-  </div>
-</div>
-<div class="foot">扫码即看 · 图文与视频直达</div>
-<script>
+const ZOOM_JS = `<script>
 (function(){
   var lb=null,im=null;
   function walk(el){
@@ -179,7 +151,68 @@ ${blocks}
     open(a.getAttribute('href'));
   },false);
 })();
-</script>
+</script>`;
+
+export function renderPage(page) {
+  const title = escapeHtml(page.title || '未命名内容');
+  const blocks = (page.blocks || []).map(renderBlock).join('\n');
+  const date = formatDate(page.createdAt);
+  const views = page.views ? `<span>${page.views} 次浏览</span>` : '';
+  const desc = (page.blocks || [])
+    .filter((b) => b.type === 'text')
+    .map((b) => b.text)
+    .join(' ')
+    .slice(0, 80);
+
+  // 纯图模式：页面上只有图片，没有标题、日期、页脚，连 <title> 和摘要都不写
+  if (page.bare) {
+    return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title></title>
+<meta name="robots" content="noindex,nofollow,noarchive">
+<style>${CSS}</style>
+</head>
+<body class="bare">
+<div class="wrap">
+  <article>
+${blocks}
+  </article>
+</div>
+${ZOOM_JS}
+</body>
+</html>`;
+  }
+
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>${title}</title>
+<meta name="description" content="${escapeHtml(desc)}">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${escapeHtml(desc)}">
+<meta property="og:type" content="article">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<style>${CSS}</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>${title}</h1>
+    <div class="meta"><span>${date}</span>${views}</div>
+    <article>
+${blocks}
+    </article>
+  </div>
+</div>
+<div class="foot">扫码即看 · 图文与视频直达</div>
+${ZOOM_JS}
 </body>
 </html>`;
 }

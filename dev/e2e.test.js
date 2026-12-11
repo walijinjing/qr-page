@@ -401,7 +401,26 @@ async function main() {
   const openHtml = await openPage.text();
   check('不加口令的页面照旧直出', openHtml.includes('周末去海边') && !openHtml.includes('输入口令'));
 
-  console.log('\n[10] 抓取与索引');
+  console.log('\n[10] 纯图模式');
+  const bare = await call(env, '/api/page', {
+    method: 'POST',
+    ...jsonBody({
+      title: '证书合集',
+      blocks: [{ type: 'image', url: 'https://example.com/a.jpg' }],
+      bare: true,
+    }),
+  });
+  const bareBody = await bare.json();
+  const barePage = await call(env, '/p/' + bareBody.id);
+  const bareHtml = await barePage.text();
+  check('创建时接受 bare', bareBody.bare === true);
+  check('页面不显示标题、日期、页脚',
+    !bareHtml.includes('<h1>') && !bareHtml.includes('次浏览') && !bareHtml.includes('扫码即看'));
+  check('页面不写 <title> 和摘要', bareHtml.includes('<title></title>') && !bareHtml.includes('og:title'));
+  check('图片还在，且能点击放大', bareHtml.includes('class="zoom"'));
+  check('body 带 bare 标记（铺满、无白卡）', bareHtml.includes('body class="bare"'));
+
+  console.log('\n[11] 抓取与索引');
   const robots = await call(env, '/robots.txt');
   const robotsTxt = await robots.text();
   check('robots.txt 禁止全站收录', robotsTxt.includes('Disallow: /'));
