@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>扫码即看 · 演示</title>
+<meta name="description" content="一个二维码，装下文字、图片和视频。微信、支付宝扫一扫直接打开。">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:radial-gradient(120% 80% at 50% 0%, #eef3ff 0%, #f6f7f9 45%, #f6f7f9 100%);
+  color:#171a20;
+  font:16px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-text-size-adjust:100%;
+  min-height:100vh;
+}
+.page{max-width:520px;margin:0 auto;padding:40px 20px 56px}
+.tag{
+  display:inline-block;font-size:12px;letter-spacing:.12em;color:#3b6ef5;
+  background:rgba(59,110,245,.09);border-radius:999px;padding:6px 12px;margin-bottom:18px;
+}
+h1{font-size:27px;line-height:1.35;margin:0 0 12px;letter-spacing:-.01em}
+.sub{font-size:15px;color:#5b6270;margin:0 0 26px}
+.qrbox{
+  background:#fff;border-radius:22px;padding:22px 22px 18px;text-align:center;
+  box-shadow:0 8px 40px rgba(23,26,32,.09),0 1px 2px rgba(23,26,32,.04);
+}
+.qrbox img{width:100%;max-width:300px;height:auto;display:block;margin:0 auto;border-radius:6px}
+.cap{font-size:13px;color:#8b92a1;margin:6px 0 0}
+.cap b{color:#3b6ef5;font-weight:600}
+.jump{display:block;text-align:center;font-size:14px;color:#3b6ef5;text-decoration:none;margin:16px 0 0}
+.jump:hover{text-decoration:underline}
+ul.pts{list-style:none;padding:0;margin:32px 0 0}
+ul.pts li{
+  display:flex;gap:12px;font-size:15px;color:#3a404c;padding:13px 0;
+  border-bottom:1px solid rgba(23,26,32,.06);
+}
+ul.pts li:last-child{border-bottom:none}
+ul.pts i{
+  flex:0 0 22px;height:22px;border-radius:7px;background:rgba(59,110,245,.1);color:#3b6ef5;
+  font-style:normal;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:2px;
+}
+.note{
+  margin-top:28px;font-size:13px;line-height:1.8;color:#7c8391;
+  background:rgba(255,255,255,.7);border:1px solid rgba(23,26,32,.06);border-radius:14px;padding:14px 16px;
+}
+.note b{color:#3a404c;font-weight:600}
+.ft{text-align:center;font-size:12px;color:#a3a9b6;margin-top:34px;line-height:1.9}
+.ft a{color:#8b92a1;text-decoration:none;border-bottom:1px solid #dfe2e8}
+@media (prefers-color-scheme:dark){
+  body{background:radial-gradient(120% 80% at 50% 0%, #16203a 0%, #0f1115 55%, #0f1115 100%);color:#e9ebf0}
+  .tag{color:#8aabff;background:rgba(138,171,255,.12)}
+  .sub{color:#9aa2b1}
+  .qrbox{background:#fff;box-shadow:0 10px 46px rgba(0,0,0,.5)}
+  .cap{color:#6f7787}
+  ul.pts li{color:#c8cede;border-bottom-color:rgba(255,255,255,.07)}
+  ul.pts i{background:rgba(138,171,255,.14);color:#8aabff}
+  .note{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.07);color:#98a0af}
+  .note b{color:#c8cede}
+  .ft{color:#6f7787}
+  .ft a{color:#8b92a1;border-bottom-color:#2b303a}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <span class="tag">扫码即看 · 产品演示</span>
+  <h1>一个二维码，装下文字、图片和视频</h1>
+  <p class="sub">用微信或支付宝「扫一扫」下面这个码，直接看一条完整内容 —— 中间不跳链接，不用装 App。</p>
+
+  <div class="qrbox">
+    <img src="assets/qr-cafe.png" alt="演示二维码">
+    <p class="cap">微信 / 支付宝 / 手机相机 都能扫 · <b>33×33 模块</b></p>
+  </div>
+  <a class="jump" href="cafe.html">手机上不方便扫？点这里直接打开 →</a>
+
+  <ul class="pts">
+    <li><i>1</i><span>原图原视频，不压缩。点开就是上传时的画质。</span></li>
+    <li><i>2</i><span>微信、支付宝、系统相机扫出来是同一个页面，体验一致。</span></li>
+    <li><i>3</i><span>网页端和小程序都能生成，二维码指向同一条内容。</span></li>
+  </ul>
+
+  <div class="note">
+    <b>这是演示样例。</b>真实使用时，你在网页或小程序里把文字、图片、视频排好，点一下「生成二维码」，就得到这样一个码 —— 内容改动只需要重新生成一次，不用重印物料。
+  </div>
+
+  <div class="ft">
+    开源项目 · <a href="https://github.com/walijinjing/qr-page">walijinjing/qr-page</a><br>
+    演示内容仅用于展示效果
+  </div>
+</div>
+</body>
+</html>
