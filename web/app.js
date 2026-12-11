@@ -387,19 +387,9 @@
     return out;
   }
 
-  /* ---------------------------- 私密口令 ---------------------------- */
+  /* ---------------------------- 一次性查看 ---------------------------- */
 
-  var privEl = $('#priv');
-  var pinEl = $('#pin');
-
-  privEl.addEventListener('change', function () {
-    pinEl.hidden = !privEl.checked;
-    if (privEl.checked) {
-      pinEl.focus();
-    } else {
-      pinEl.value = '';
-    }
-  });
+  var onceEl = $('#once');
 
   submitEl.addEventListener('click', function () {
     if (submitLock) return;
@@ -413,21 +403,15 @@
     var blocks = collectBlocks();
     if (!blocks.length) { setHint('先添加点文字、图片或视频吧', true); return; }
 
-    var pin = '';
-    if (privEl.checked) {
-      pin = (pinEl.value || '').trim();
-      if (!/^\d{4,8}$/.test(pin)) { setHint('口令要 4-8 位数字', true); return; }
-    }
-
     submitLock = true;
     submitEl.disabled = true;
     submitEl.textContent = '生成中…';
     setHint('');
 
-    postJSON('/api/page', { title: titleEl.value.trim(), blocks: blocks, pin: pin })
+    postJSON('/api/page', { title: titleEl.value.trim(), blocks: blocks, once: onceEl.checked })
       .then(function (res) {
         if (res.error) throw new Error(res.error);
-        showResult(res.url, res.locked);
+        showResult(res.url, res.once);
       })
       .catch(function (err) {
         setHint(err.message, true);
@@ -476,12 +460,12 @@
     return count;
   }
 
-  function showResult(url, locked) {
+  function showResult(url, once) {
     var count = drawQr(url);
     $('#url').textContent = url;
     $('#qrinfo').textContent =
       count + '×' + count + ' 模块 · ' + url.length + ' 字符 · 版本 ' + ((count - 17) / 4) +
-      (locked ? ' · 🔒 已加口令' : '');
+      (once ? ' · 只能看一次' : '');
     $('#preview').href = url;
     resultEl.hidden = false;
     resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });

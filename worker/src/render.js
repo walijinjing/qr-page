@@ -274,6 +274,32 @@ export function renderNoAccess() {
 </html>`;
 }
 
+/** 一次性内容已经被看过了：什么都不给，连标题都不吐 */
+export function renderConsumed() {
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title></title>
+<style>${CSS}
+.done{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:32px;gap:10px}
+.done h1{font-size:19px;margin:0;font-weight:600}
+.done p{margin:0;color:#9aa0ab;font-size:14px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="done">
+  <h1>这份内容已经看过了</h1>
+  <p>一次性链接，打开过一次就失效。</p>
+</div>
+</body>
+</html>`;
+}
+
 export function renderNotFound() {
   return `<!doctype html>
 <html lang="zh-CN">
