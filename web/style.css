@@ -272,3 +272,30 @@ main {
 }
 
 .ft a { color: var(--brand); text-decoration: none; }
+.priv {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 0;
+  font-size: 14px;
+  color: var(--sub);
+  cursor: pointer;
+  user-select: none;
+}
+
+.priv input { width: 16px; height: 16px; accent-color: var(--brand); }
+
+.pin {
+  width: 100%;
+  margin-top: 12px;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+  letter-spacing: .16em;
+}
+
+.pin:focus { outline: none; border-color: var(--brand); }

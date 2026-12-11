@@ -139,3 +139,29 @@
 .acts .ghost + .ghost {
   margin-left: 20rpx;
 }
+.priv {
+  margin-top: 28rpx;
+  padding-top: 24rpx;
+  border-top: 1rpx solid #eef0f5;
+}
+
+.priv__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.priv__t {
+  font-size: 26rpx;
+  color: #8f95a3;
+}
+
+.pin {
+  margin-top: 16rpx;
+  height: 88rpx;
+  padding: 0 24rpx;
+  border-radius: 20rpx;
+  background: #f2f3f8;
+  font-size: 32rpx;
+  letter-spacing: 6rpx;
+}

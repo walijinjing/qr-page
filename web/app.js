@@ -159,6 +159,91 @@
       });
   }
 
+  /* ---------------------- PDF：所有页拼成一页长图 ---------------------- */
+
+  var PDF_MAX_PAGES = 24;   // 超过这个页数只取前 24 页，避免长图太大
+  var PDF_TARGET_W = 1240;  // A4 在这个宽度下约等于 150dpi，证书上的字看得清
+  var PDF_MAX_H = 30000;    // 浏览器 canvas 高度上限约 32767，留点余量
+
+  function pdfLib() {
+    if (!window.pdfjsLib) throw new Error('PDF 组件没加载成功，刷新页面试试');
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.js';
+    return window.pdfjsLib;
+  }
+
+  /** 每一页按同一宽度缩放，纵向首尾相接拼成一张 JPEG */
+  async function pdfToLongImage(file, block) {
+    var lib = pdfLib();
+    var buf = await file.arrayBuffer();
+    var doc = await lib.getDocument({ data: new Uint8Array(buf) }).promise;
+    var count = Math.min(doc.numPages, PDF_MAX_PAGES);
+
+    var pages = [];
+    for (var i = 1; i <= count; i++) {
+      var p = await doc.getPage(i);
+      var vp = p.getViewport({ scale: 1 });
+      pages.push({ page: p, w: vp.width, h: vp.height });
+    }
+
+    var width = PDF_TARGET_W;
+    var heights = [];
+    var total = 0;
+    pages.forEach(function (it) {
+      var h = Math.round(it.h * width / it.w);
+      heights.push(h);
+      total += h;
+    });
+
+    while (total > PDF_MAX_H && width > 600) {
+      width = Math.max(600, Math.floor(width * 0.85));
+      total = 0;
+      heights = pages.map(function (it) {
+        var h = Math.round(it.h * width / it.w);
+        total += h;
+        return h;
+      });
+    }
+
+    var canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = total;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, total);
+
+    var y = 0;
+    for (var k = 0; k < pages.length; k++) {
+      var tip = '正在把 PDF 转成图片：第 ' + (k + 1) + '/' + pages.length + ' 页';
+      setHint(tip);
+      if (block.labelEl) block.labelEl.textContent = '📄 ' + file.name + ' · ' + (k + 1) + '/' + pages.length;
+      var it = pages[k];
+      var view = it.page.getViewport({ scale: width / it.w });
+      var tmp = document.createElement('canvas');
+      tmp.width = Math.round(view.width);
+      tmp.height = Math.round(view.height);
+      await it.page.render({
+        canvasContext: tmp.getContext('2d'),
+        viewport: view,
+        background: '#ffffff'
+      }).promise;
+      ctx.drawImage(tmp, 0, y, width, heights[k]);
+      y += heights[k];
+      it.page.cleanup();
+      tmp.width = tmp.height = 0;
+    }
+
+    var blob = await new Promise(function (resolve, reject) {
+      canvas.toBlob(function (b) {
+        if (b) resolve(b);
+        else reject(new Error('长图导出失败'));
+      }, 'image/jpeg', 0.9);
+    });
+    canvas.width = canvas.height = 0;
+
+    var name = file.name.replace(/\.pdf$/i, '') + '（全部' + pages.length + '页）.jpg';
+    return new File([blob], name, { type: 'image/jpeg' });
+  }
+
   /* ---------------------------- 渲染 ---------------------------- */
 
   function progressNode(block) {
@@ -242,12 +327,36 @@
       return;
     }
     if (kind === 'image') { $('#fileImage').click(); return; }
+    if (kind === 'pdf') { $('#fileImage').click(); return; }
     if (kind === 'video') { $('#fileVideo').click(); return; }
   });
 
   $('#fileImage').addEventListener('change', function (e) {
     var files = Array.prototype.slice.call(e.target.files || []);
     files.forEach(function (file) {
+      var isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+
+      if (isPdf) {
+        var pdfBlock = { type: 'image', status: 'uploading', percent: 0, name: file.name };
+        state.blocks.push(pdfBlock);
+        render();
+        pdfToLongImage(file, pdfBlock)
+          .then(function (image) {
+            pdfBlock.name = image.name;
+            pdfBlock.preview = URL.createObjectURL(image);
+            pdfBlock.status = 'pending';
+            setHint('');
+            return uploadBlock(pdfBlock, image);
+          })
+          .catch(function (err) {
+            pdfBlock.status = 'failed';
+            pdfBlock.error = err.message;
+            setHint(err.message, true);
+            render();
+          });
+        return;
+      }
+
       var block = { type: 'image', status: 'pending', percent: 0, name: file.name };
       state.blocks.push(block);
       uploadBlock(block, file);
@@ -278,6 +387,20 @@
     return out;
   }
 
+  /* ---------------------------- 私密口令 ---------------------------- */
+
+  var privEl = $('#priv');
+  var pinEl = $('#pin');
+
+  privEl.addEventListener('change', function () {
+    pinEl.hidden = !privEl.checked;
+    if (privEl.checked) {
+      pinEl.focus();
+    } else {
+      pinEl.value = '';
+    }
+  });
+
   submitEl.addEventListener('click', function () {
     if (submitLock) return;
 
@@ -290,15 +413,21 @@
     var blocks = collectBlocks();
     if (!blocks.length) { setHint('先添加点文字、图片或视频吧', true); return; }
 
+    var pin = '';
+    if (privEl.checked) {
+      pin = (pinEl.value || '').trim();
+      if (!/^\d{4,8}$/.test(pin)) { setHint('口令要 4-8 位数字', true); return; }
+    }
+
     submitLock = true;
     submitEl.disabled = true;
     submitEl.textContent = '生成中…';
     setHint('');
 
-    postJSON('/api/page', { title: titleEl.value.trim(), blocks: blocks })
+    postJSON('/api/page', { title: titleEl.value.trim(), blocks: blocks, pin: pin })
       .then(function (res) {
         if (res.error) throw new Error(res.error);
-        showResult(res.url);
+        showResult(res.url, res.locked);
       })
       .catch(function (err) {
         setHint(err.message, true);
@@ -347,11 +476,12 @@
     return count;
   }
 
-  function showResult(url) {
+  function showResult(url, locked) {
     var count = drawQr(url);
     $('#url').textContent = url;
     $('#qrinfo').textContent =
-      count + '×' + count + ' 模块 · ' + url.length + ' 字符 · 版本 ' + ((count - 17) / 4);
+      count + '×' + count + ' 模块 · ' + url.length + ' 字符 · 版本 ' + ((count - 17) / 4) +
+      (locked ? ' · 🔒 已加口令' : '');
     $('#preview').href = url;
     resultEl.hidden = false;
     resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });

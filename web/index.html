@@ -26,10 +26,17 @@
       <button type="button" class="add" data-add="text">＋ 文字</button>
       <button type="button" class="add" data-add="image">＋ 图片</button>
       <button type="button" class="add" data-add="video">＋ 视频</button>
+      <button type="button" class="add" data-add="pdf">＋ PDF</button>
     </div>
 
-    <input type="file" id="fileImage" accept="image/*" multiple hidden>
+    <input type="file" id="fileImage" accept="image/*,application/pdf" multiple hidden>
     <input type="file" id="fileVideo" accept="video/*" hidden>
+
+    <label class="priv">
+      <input type="checkbox" id="priv">
+      <span>设个口令，扫码后要先输对才能看</span>
+    </label>
+    <input id="pin" class="pin" inputmode="numeric" maxlength="8" placeholder="4-8 位数字口令" autocomplete="off" hidden>
 
     <button id="submit" class="primary">生成二维码</button>
     <p class="hint" id="hint">图片单张 ≤ 20MB，视频 ≤ 500MB</p>
@@ -56,6 +63,7 @@
 </footer>
 
 <script src="/vendor/qrcode.js"></script>
+<script src="/vendor/pdf.min.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

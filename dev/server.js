@@ -52,6 +52,13 @@ const kv = {
     await fs.mkdir(KV_DIR, { recursive: true });
     await fs.writeFile(path.join(KV_DIR, key.replace(/[:/]/g, '_') + '.json'), value, 'utf8');
   },
+  async delete(key) {
+    try {
+      await fs.unlink(path.join(KV_DIR, key.replace(/[:/]/g, '_') + '.json'));
+    } catch (e) {
+      /* 本来就不存在 */
+    }
+  },
 };
 
 /* --------------------------- 本地文件存储 --------------------------- */

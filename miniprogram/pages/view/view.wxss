@@ -115,3 +115,12 @@
 .acts .ghost + .ghost {
   margin-left: 20rpx;
 }
+.pin {
+  margin-top: 20rpx;
+  height: 92rpx;
+  padding: 0 24rpx;
+  border-radius: 20rpx;
+  background: #f2f3f8;
+  font-size: 34rpx;
+  letter-spacing: 6rpx;
+}

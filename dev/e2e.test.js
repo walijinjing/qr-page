@@ -43,6 +43,9 @@ function makeEnv() {
       async put(key, value) {
         kv.set(key, value);
       },
+      async delete(key) {
+        kv.delete(key);
+      },
     },
     LOCAL_FS: {
       async write(key, bytes) {
@@ -326,6 +329,82 @@ async function main() {
   const tiny = shrink(qr.rgba, qr.size, 150);
   const decodedTiny = jsQR(tiny, 150, 150, { inversionAttempts: 'dontInvert' });
   check('缩到 150px 也可识别（极限余量）', !!decodedTiny, decodedTiny ? '可识别' : '不可识别（不影响正常使用）');
+
+  console.log('\n[9] 私密口令');
+  const priv = await call(env, '/api/page', {
+    method: 'POST',
+    ...jsonBody({
+      title: '私密证书',
+      blocks: [{ type: 'text', text: '只有输对口令才看得到 SECRET42' }],
+      pin: '2468',
+    }),
+  });
+  const privBody = await priv.json();
+  check('创建时接受口令', priv.status === 200 && privBody.locked === true);
+
+  const privLocked = await call(env, '/p/' + privBody.id);
+  const lockedHtml = await privLocked.text();
+  check('未输口令：页面不含正文', !lockedHtml.includes('SECRET42'));
+  check('未输口令：显示口令输入框', lockedHtml.includes('输入口令'));
+  check('未输口令：带 noindex', lockedHtml.includes('noindex'));
+  check('未输口令：200 而不是报错', privLocked.status === 200);
+
+  const privApi = await call(env, '/api/page/' + privBody.id);
+  const privApiBody = await privApi.json();
+  check('接口只回 locked，不回内容', privApiBody.locked === true && !privApiBody.blocks);
+
+  const form = (pin) => ({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'pin=' + pin,
+  });
+
+  const wrong = await call(env, '/p/' + privBody.id, form('1111'));
+  const wrongHtml = await wrong.text();
+  check('口令错误：提示且不泄露', wrongHtml.includes('口令不对') && !wrongHtml.includes('SECRET42'));
+
+  const right = await call(env, '/p/' + privBody.id, form('2468'));
+  const rightHtml = await right.text();
+  check('口令正确：正文出来了', rightHtml.includes('SECRET42'));
+
+  const wrongApi = await call(env, '/api/page/' + privBody.id + '/unlock', {
+    method: 'POST',
+    ...jsonBody({ pin: '9999' }),
+  });
+  check('接口解锁：错口令 403', wrongApi.status === 403);
+
+  const rightApi = await call(env, '/api/page/' + privBody.id + '/unlock', {
+    method: 'POST',
+    ...jsonBody({ pin: '2468' }),
+  });
+  const rightApiBody = await rightApi.json();
+  check('接口解锁：对口令给内容', rightApi.status === 200 && !!rightApiBody.blocks);
+
+  const badPin = await call(env, '/api/page', {
+    method: 'POST',
+    ...jsonBody({ title: 'x', blocks: [{ type: 'text', text: 'hi' }], pin: '12ab' }),
+  });
+  check('非数字口令被拒', badPin.status === 400);
+
+  // 连错 8 次后锁十分钟
+  const bomb = await call(env, '/api/page', {
+    method: 'POST',
+    ...jsonBody({ title: '防爆破', blocks: [{ type: 'text', text: 'TARGET' }], pin: '8888' }),
+  });
+  const bombId = (await bomb.json()).id;
+  for (let i = 0; i < 8; i++) await call(env, '/p/' + bombId, form('0001'));
+  const lockedOut = await call(env, '/p/' + bombId, form('8888'));
+  const lockedOutHtml = await lockedOut.text();
+  check('连错 8 次后即使口令对也先锁住', lockedOutHtml.includes('试的次数太多'));
+
+  const openPage = await call(env, '/p/' + created.id);
+  const openHtml = await openPage.text();
+  check('不加口令的页面照旧直出', openHtml.includes('周末去海边') && !openHtml.includes('输入口令'));
+
+  console.log('\n[10] 抓取与索引');
+  const robots = await call(env, '/robots.txt');
+  const robotsTxt = await robots.text();
+  check('robots.txt 禁止全站收录', robotsTxt.includes('Disallow: /'));
 
   console.log('\n----------------------------------------');
   console.log('通过 ' + passed + ' 项，失败 ' + failed + ' 项');

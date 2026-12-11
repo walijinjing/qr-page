@@ -2,10 +2,13 @@ const api = require('../../utils/api.js');
 
 Page({
   data: {
-    status: 'idle', // idle | loading | done | error
+    status: 'idle', // idle | loading | locked | done | error
     page: null,
     error: '',
     pageId: '',
+    pin: '',
+    pinError: '',
+    unlocking: false,
   },
 
   onLoad(options) {
@@ -49,14 +52,41 @@ Page({
   },
 
   load(id) {
-    this.setData({ status: 'loading', error: '' });
+    this.setData({ status: 'loading', error: '', pin: '', pinError: '' });
     api
       .getPage(id)
       .then((page) => {
+        // 私密内容：接口只回 locked，正文要输对口令才下发
+        if (page.locked) {
+          this.setData({ status: 'locked', page: null });
+          return;
+        }
         this.setData({ status: 'done', page });
       })
       .catch((err) => {
         this.setData({ status: 'error', error: err.message });
+      });
+  },
+
+  onPinInput(e) {
+    this.setData({ pin: e.detail.value, pinError: '' });
+  },
+
+  unlock() {
+    if (this.data.unlocking) return;
+    const pin = (this.data.pin || '').trim();
+    if (!/^\d{4,8}$/.test(pin)) {
+      this.setData({ pinError: '口令是 4-8 位数字' });
+      return;
+    }
+    this.setData({ unlocking: true, pinError: '' });
+    api
+      .unlockPage(this.data.pageId, pin)
+      .then((page) => {
+        this.setData({ status: 'done', page, unlocking: false, pin: '' });
+      })
+      .catch((err) => {
+        this.setData({ unlocking: false, pinError: err.message });
       });
   },
 

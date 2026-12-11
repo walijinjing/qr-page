@@ -125,6 +125,11 @@ function getPage(id) {
   return request('/api/page/' + id);
 }
 
+/** 私密内容：输口令换正文 */
+function unlockPage(id, pin) {
+  return request('/api/page/' + id + '/unlock', { method: 'POST', data: { pin } });
+}
+
 /** 从扫码结果里取出内容 id（兼容完整短链和纯 id） */
 function extractId(text) {
   if (!text) return '';
@@ -140,6 +145,7 @@ module.exports = {
   uploadFile,
   createPage,
   getPage,
+  unlockPage,
   extractId,
   BASE_URL: config.BASE_URL,
 };

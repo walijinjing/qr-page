@@ -54,6 +54,23 @@
       <view class="add" bindtap="chooseVideo">＋ 视频</view>
     </view>
 
+    <view class="priv">
+      <view class="priv__row">
+        <text class="priv__t">设个口令，扫码后要输对才能看</text>
+        <switch checked="{{priv}}" bindchange="onPrivChange" color="#5b5bd6" />
+      </view>
+      <input
+        wx:if="{{priv}}"
+        class="pin"
+        type="number"
+        maxlength="8"
+        placeholder="4-8 位数字口令"
+        placeholder-class="ph"
+        value="{{pin}}"
+        bindinput="onPinInput"
+      />
+    </view>
+
     <button class="primary" bindtap="submit" loading="{{busy}}" disabled="{{busy}}">生成二维码</button>
 
     <view class="hint">小程序内单文件上限 100MB，更大的视频请用网页端</view>

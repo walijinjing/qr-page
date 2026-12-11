@@ -26,6 +26,26 @@
     <button class="ghost retry" bindtap="retry">重试</button>
   </view>
 
+  <view wx:if="{{status === 'locked'}}" class="card">
+    <view class="title-t">这份内容是私密的</view>
+    <text class="dim">输入 4-8 位数字口令查看。内容不在页面里，输对才会下发。</text>
+    <input
+      class="pin"
+      type="number"
+      maxlength="8"
+      password
+      placeholder="输入口令"
+      value="{{pin}}"
+      bindinput="onPinInput"
+      confirm-type="done"
+      bindconfirm="unlock"
+    />
+    <text wx:if="{{pinError}}" class="err">{{pinError}}</text>
+    <button class="primary" bindtap="unlock" loading="{{unlocking}}" disabled="{{unlocking}}">
+      {{unlocking ? '校验中…' : '打开'}}
+    </button>
+  </view>
+
   <block wx:if="{{status === 'done' && page}}">
     <view class="card">
       <view class="title-t">{{page.title}}</view>

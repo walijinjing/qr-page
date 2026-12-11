@@ -81,6 +81,22 @@ h1{font-size:24px;line-height:1.4;margin:0 0 10px;letter-spacing:.2px;word-break
 .lb img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}
 .lb-x{position:fixed;top:14px;right:14px;width:38px;height:38px;border:0;border-radius:50%;
   background:rgba(255,255,255,.16);color:#fff;font-size:22px;line-height:38px;text-align:center;cursor:pointer}
+.lock{display:flex;gap:10px;margin-top:6px}
+.lock input{
+  flex:1;min-width:0;padding:12px 14px;font-size:16px;border-radius:12px;
+  border:1px solid #dfe2e8;background:#fff;color:#171a20;letter-spacing:.18em;
+}
+.lock input:focus{outline:none;border-color:#3b6ef5}
+.lock button{
+  padding:12px 20px;font-size:15px;border:0;border-radius:12px;background:#171a20;color:#fff;cursor:pointer;
+}
+.lock button:active{opacity:.86}
+.lockerr{color:#d94040;font-size:14px;margin:0 0 12px}
+.dimtxt{color:#9aa0ab;font-size:14px;margin:0 0 18px}
+@media (prefers-color-scheme:dark){
+  .lock input{background:#11141a;border-color:#2c313b;color:#e8eaef}
+  .lock button{background:#e8eaef;color:#171a20}
+}
 .foot{max-width:680px;margin:0 auto;padding:18px;text-align:center;font-size:12px;color:#a8adb8;line-height:1.7}
 @media (prefers-color-scheme:dark){
   body{background:#101216;color:#e8eaef}
@@ -112,6 +128,7 @@ export function renderPage(page) {
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${escapeHtml(desc)}">
 <meta property="og:type" content="article">
+<meta name="robots" content="noindex,nofollow,noarchive">
 <style>${CSS}</style>
 </head>
 <body>
@@ -163,6 +180,35 @@ ${blocks}
   },false);
 })();
 </script>
+</body>
+</html>`;
+}
+
+/** 需要口令才能看：这个页面源码里不含任何正文内容 */
+export function renderLocked(id, error) {
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>需要口令</title>
+<style>${CSS}</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>这是一份私密内容</h1>
+    <p class="dimtxt">输入 4-8 位口令查看。内容不在页面源码里，输对才会下发。</p>
+    ${error ? `<p class="lockerr">${escapeHtml(error)}</p>` : ''}
+    <form class="lock" method="post" action="/p/${escapeHtml(id)}">
+      <input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8"
+             autocomplete="off" placeholder="输入口令" required autofocus>
+      <button type="submit">打开</button>
+    </form>
+  </div>
+</div>
+<div class="foot">扫码即看 · 私密内容</div>
 </body>
 </html>`;
 }

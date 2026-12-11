@@ -13,7 +13,7 @@ import {
   MAX_IMAGE_BYTES,
   PART_SIZE,
 } from './storage.js';
-import { renderPage, renderNotFound } from './render.js';
+import { renderPage, renderNotFound, renderLocked } from './render.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -48,6 +48,27 @@ function html(body, status = 200) {
 
 const MAX_BLOCKS = 30;
 const MAX_TEXT = 5000;
+
+async function hashPin(pin) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('qr-page|' + pin));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** 连续试错就锁一会儿，防止 4 位口令被暴力试出来 */
+async function checkPin(env, page, pin) {
+  const key = 'try:' + page.id;
+  const raw = await env.KV.get(key);
+  const tries = Number(raw || 0);
+  if (tries >= 8) return { ok: false, error: '试的次数太多了，过十分钟再试' };
+
+  if (await hashPin(pin) === page.pin) {
+    await env.KV.delete(key);
+    return { ok: true };
+  }
+
+  await env.KV.put(key, String(tries + 1), { expirationTtl: 600 });
+  return { ok: false, error: '口令不对' };
+}
 
 function safeUrl(u) {
   if (typeof u !== 'string') return '';
@@ -101,7 +122,15 @@ function validatePage(input) {
   }
 
   if (blocks.length === 0) return { error: '没有有效的文字、图片或视频' };
-  return { title, blocks };
+
+  // 可选口令：4-8 位数字，别人扫码后要先输对口令才能看到内容
+  let pin = '';
+  if (typeof input.pin === 'string' && input.pin.trim()) {
+    pin = input.pin.trim();
+    if (!/^\d{4,8}$/.test(pin)) return { error: '口令只能是 4-8 位数字' };
+  }
+
+  return { title, blocks, pin };
 }
 
 /* ------------------------------ 接口 ------------------------------ */
@@ -124,6 +153,7 @@ async function apiCreatePage(request, env) {
     createdAt: Date.now(),
     views: 0,
   };
+  if (result.pin) page.pin = await hashPin(result.pin);
 
   await putPage(env, page);
 
@@ -133,6 +163,7 @@ async function apiCreatePage(request, env) {
     url: `${origin}/p/${page.id}`,
     title: page.title,
     blockCount: page.blocks.length,
+    locked: !!page.pin,
   });
 }
 
@@ -140,6 +171,38 @@ async function apiGetPage(id, env) {
   if (!isValidId(id)) return fail('内容不存在', 404);
   const page = await getPage(env, id);
   if (!page) return fail('内容不存在', 404);
+
+  if (page.pin) {
+    return json({ id: page.id, title: page.title, createdAt: page.createdAt, locked: true });
+  }
+
+  return json({
+    id: page.id,
+    title: page.title,
+    blocks: page.blocks,
+    createdAt: page.createdAt,
+    views: page.views || 0,
+  });
+}
+
+async function apiUnlockPage(request, id, env) {
+  if (!isValidId(id)) return fail('内容不存在', 404);
+  const page = await getPage(env, id);
+  if (!page) return fail('内容不存在', 404);
+  if (!page.pin) {
+    return json({ id: page.id, title: page.title, blocks: page.blocks, createdAt: page.createdAt });
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch (e) {
+    return fail('请求格式不对');
+  }
+
+  const check = await checkPin(env, page, String(body.pin || '').trim());
+  if (!check.ok) return fail(check.error, 403);
+
   return json({
     id: page.id,
     title: page.title,
@@ -226,10 +289,39 @@ async function apiUploadAbort(request, env) {
   return json(await abortUpload(env, { key: String(body.key || ''), uploadId: String(body.uploadId || '') }));
 }
 
-async function showPage(id, env, ctx) {
+async function showPage(id, env, ctx, request) {
   if (!isValidId(id)) return html(renderNotFound(), 404);
   const page = await getPage(env, id);
   if (!page) return html(renderNotFound(), 404);
+
+  // 带口令的内容：页面源码里不含任何正文，输对口令才吐出来
+  if (page.pin) {
+    let error = '';
+    if (request && request.method === 'POST') {
+      let form = null;
+      try {
+        form = await request.formData();
+      } catch (e) {
+        form = null;
+      }
+      const pin = form ? String(form.get('pin') || '').trim() : '';
+      if (pin) {
+        const check = await checkPin(env, page, pin);
+        if (check.ok) {
+          if (ctx && ctx.waitUntil) ctx.waitUntil(countView(env, id));
+          return new Response(renderPage(page), {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+          });
+        }
+        error = check.error;
+      }
+    }
+    return new Response(renderLocked(id, error), {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
 
   if (ctx && ctx.waitUntil) ctx.waitUntil(countView(env, id));
 
@@ -256,6 +348,14 @@ export default {
     try {
       if (path === '/api/page' && request.method === 'POST') {
         return await apiCreatePage(request, env);
+      }
+
+      if (path.startsWith('/api/page/') && path.endsWith('/unlock') && request.method === 'POST') {
+        return await apiUnlockPage(
+          request,
+          path.slice('/api/page/'.length, -'/unlock'.length).replace(/\/$/, ''),
+          env
+        );
       }
 
       if (path.startsWith('/api/page/') && request.method === 'GET') {
@@ -286,7 +386,14 @@ export default {
       }
 
       if (path.startsWith('/p/')) {
-        return await showPage(path.slice(3).replace(/\/$/, ''), env, ctx);
+        return await showPage(path.slice(3).replace(/\/$/, ''), env, ctx, request);
+      }
+
+      // 全部页面都不该被搜索引擎收录
+      if (path === '/robots.txt') {
+        return new Response('User-agent: *\nDisallow: /\n', {
+          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' },
+        });
       }
 
       if (env.ASSETS) {

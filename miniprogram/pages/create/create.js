@@ -15,6 +15,9 @@ Page({
     resultUrl: '',
     resultInfo: '',
     qrTempPath: '',
+    priv: false,
+    pin: '',
+    locked: false,
   },
 
   onShareAppMessage() {
@@ -30,6 +33,15 @@ Page({
 
   onTitle(e) {
     this.setData({ title: e.detail.value });
+  },
+
+  onPrivChange(e) {
+    const priv = !!e.detail.value;
+    this.setData({ priv, pin: priv ? this.data.pin : '' });
+  },
+
+  onPinInput(e) {
+    this.setData({ pin: e.detail.value });
   },
 
   onTextInput(e) {
@@ -143,13 +155,22 @@ Page({
       return;
     }
 
+    let pin = '';
+    if (this.data.priv) {
+      pin = (this.data.pin || '').trim();
+      if (!/^\d{4,8}$/.test(pin)) {
+        wx.showToast({ title: '口令要 4-8 位数字', icon: 'none' });
+        return;
+      }
+    }
+
     this.setData({ busy: true });
     wx.showLoading({ title: '生成中', mask: true });
 
     api
-      .createPage({ title: this.data.title.trim(), blocks })
+      .createPage({ title: this.data.title.trim(), blocks, pin })
       .then((res) => {
-        this.setData({ resultUrl: res.url, qrTempPath: '' }, () => {
+        this.setData({ resultUrl: res.url, qrTempPath: '', locked: !!res.locked }, () => {
           this.renderQr(res.url);
         });
       })
@@ -187,7 +208,9 @@ Page({
         });
 
         this.setData({
-          resultInfo: info.moduleCount + '×' + info.moduleCount + ' 模块 · 微信/支付宝可扫',
+          resultInfo:
+            info.moduleCount + '×' + info.moduleCount + ' 模块 · 微信/支付宝可扫' +
+            (this.data.locked ? ' · 🔒 已加口令' : ''),
         });
       });
   },
