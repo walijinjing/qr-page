@@ -9,7 +9,6 @@ Page({
     pin: '',
     pinError: '',
     unlocking: false,
-    claiming: false,
   },
 
   onLoad(options) {
@@ -65,34 +64,7 @@ Page({
         this.setData({ status: 'done', page });
       })
       .catch((err) => {
-        // 这一页已经绑了某个微信：不是本人，才给"认领"入口
-        if (/只有主人能看/.test(err.message)) {
-          this.setData({ status: 'forbidden', error: err.message, page: null });
-          return;
-        }
         this.setData({ status: 'error', error: err.message });
-      });
-  },
-
-  /** 认领：登录 → 把当前微信写成这一页的主人 → 重新加载 */
-  claim() {
-    if (this.data.claiming) return;
-    this.setData({ claiming: true });
-    wx.showLoading({ title: '认领中', mask: true });
-
-    api
-      .wxLogin()
-      .then(() => api.claimPage(this.data.pageId))
-      .then(() => {
-        wx.hideLoading();
-        this.setData({ claiming: false });
-        wx.showToast({ title: '已认领', icon: 'success' });
-        this.load(this.data.pageId);
-      })
-      .catch((err) => {
-        wx.hideLoading();
-        this.setData({ claiming: false });
-        wx.showModal({ title: '认领失败', content: err.message, showCancel: false });
       });
   },
 

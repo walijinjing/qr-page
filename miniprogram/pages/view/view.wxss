@@ -124,11 +124,3 @@
   font-size: 34rpx;
   letter-spacing: 6rpx;
 }
-
-.claim-tip {
-  margin-top: 24rpx;
-  font-size: 24rpx;
-  color: #7b8190;
-  text-align: center;
-  text-decoration: underline;
-}
