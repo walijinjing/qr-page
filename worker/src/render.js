@@ -105,6 +105,11 @@ body.bare .card{background:transparent;border-radius:0;padding:0;box-shadow:none
 body.bare .m{margin:0}
 body.bare .m img,body.bare .m video{border-radius:0}
 body.bare .t{margin:16px 16px 0}
+/* 一屏一张：上下滑动翻页，每张完整显示不裁切 */
+body.paged{overflow:hidden}
+body.paged .wrap{max-width:100%;height:100vh;padding:0;overflow-y:auto;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch}
+body.paged .m{height:100vh;margin:0;scroll-snap-align:start;scroll-snap-stop:always;display:flex;align-items:center;justify-content:center;background:#fff}
+body.paged .m img,body.paged .m video{width:auto;max-width:100%;max-height:100vh;height:auto;object-fit:contain;border-radius:0}
 @media (prefers-color-scheme:dark){
   body{background:#101216;color:#e8eaef}
   .card{background:#191c22;box-shadow:none}
@@ -166,6 +171,7 @@ export function renderPage(page) {
 
   // 纯图模式：页面上只有图片，没有标题、日期、页脚，连 <title> 和摘要都不写
   if (page.bare) {
+    const bodyClass = page.paged ? 'bare paged' : 'bare';
     return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -176,7 +182,7 @@ export function renderPage(page) {
 <meta name="robots" content="noindex,nofollow,noarchive">
 <style>${CSS}</style>
 </head>
-<body class="bare">
+<body class="${bodyClass}">
 <div class="wrap">
   <article>
 ${blocks}
@@ -242,6 +248,28 @@ export function renderLocked(id, error) {
   </div>
 </div>
 <div class="foot">扫码即看 · 私密内容</div>
+</body>
+</html>`;
+}
+
+/** 认领过的页面：不是本人打的，什么都不给 */
+export function renderNoAccess() {
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title></title>
+<style>${CSS}</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>只有本人能看</h1>
+    <p class="dimtxt">这一页绑定了主人的微信，其他人打开不会有内容。</p>
+  </div>
+</div>
 </body>
 </html>`;
 }

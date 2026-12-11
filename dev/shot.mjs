@@ -77,7 +77,22 @@ try {
     return document.body.innerText.trim().length;
   })()`);
 
-  const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+  // SCROLL=2 时先滚到第三张（一屏一张的模式用）
+  const scrollTo = Number(process.env.SCROLL || 0);
+  if (scrollTo) {
+    await evalJs(`(() => {
+      const items = document.querySelectorAll('.m');
+      const el = items[${scrollTo}];
+      if (el) el.scrollIntoView({ block: 'start' });
+      return items.length;
+    })()`);
+    await sleep(600);
+  }
+
+  const { data } = await send('Page.captureScreenshot', {
+    format: 'png',
+    captureBeyondViewport: !scrollTo,
+  });
   await fs.writeFile(out, Buffer.from(data, 'base64'));
   console.log('已保存：' + out);
 } finally {

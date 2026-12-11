@@ -13,7 +13,7 @@ import {
   MAX_IMAGE_BYTES,
   PART_SIZE,
 } from './storage.js';
-import { renderPage, renderNotFound, renderLocked } from './render.js';
+import { renderPage, renderNotFound, renderLocked, renderNoAccess } from './render.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -42,6 +42,116 @@ function html(body, status = 200) {
     status,
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   });
+}
+
+/* ---------------------------- 微信身份（openid） ---------------------------- */
+
+/**
+ * 小程序 wx.login 拿到 code → 这里换 openid → 签一个会话令牌给前端。
+ * AppSecret 只在 Worker 里（wrangler secret），永远不下发到小程序代码。
+ */
+async function apiWxLogin(request, env) {
+  if (!env.WX_APPID || !env.WX_SECRET) return fail('没有配置小程序 AppID / AppSecret', 500);
+
+  let body;
+  try {
+    body = await request.json();
+  } catch (e) {
+    return fail('请求格式不对');
+  }
+
+  const code = String((body && body.code) || '').trim();
+  if (!code) return fail('缺少 code');
+
+  const url =
+    'https://api.weixin.qq.com/sns/jscode2session?appid=' + encodeURIComponent(env.WX_APPID) +
+    '&secret=' + encodeURIComponent(env.WX_SECRET) +
+    '&js_code=' + encodeURIComponent(code) +
+    '&grant_type=authorization_code';
+
+  let data = {};
+  try {
+    const res = await fetch(url);
+    data = await res.json();
+  } catch (e) {
+    return fail('连不上微信服务器', 502);
+  }
+
+  if (!data.openid) return fail('微信登录失败：' + (data.errmsg || '未知错误'), 401);
+
+  return json({
+    openid: data.openid,
+    token: await signSession(env, data.openid),
+  });
+}
+
+/** 令牌 = base64url(openid).签名，签名用 SESSION_SECRET 做 HMAC，前端改不了 */
+function b64urlEncode(str) {
+  return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function b64urlDecode(s) {
+  const p = String(s).replace(/-/g, '+').replace(/_/g, '/');
+  const pad = p.length % 4 ? '='.repeat(4 - (p.length % 4)) : '';
+  return atob(p + pad);
+}
+
+async function signSession(env, openid) {
+  const secret = env.SESSION_SECRET || env.WX_SECRET || 'qr-page-dev';
+  const payload = b64urlEncode(openid);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
+  const hex = [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return payload + '.' + hex;
+}
+
+/** 校验令牌拿回 openid，失败返回空字符串 */
+async function readSession(env, request) {
+  const raw = request.headers.get('Authorization') || '';
+  return readSessionFromToken(env, raw.replace(/^Bearer\s+/i, '').trim());
+}
+
+async function readSessionFromToken(env, token) {
+  if (!token) return '';
+
+  const dot = token.lastIndexOf('.');
+  if (dot < 1) return '';
+  const payload = token.slice(0, dot);
+  const expected = (await signSession(env, b64urlDecode(payload))).split('.')[1];
+  if (token.slice(dot + 1) !== expected) return '';
+
+  try {
+    return b64urlDecode(payload);
+  } catch (e) {
+    return '';
+  }
+}
+
+/** 认领：把当前 openid 写成这一页的主人，之后只有他能看 */
+async function apiClaimPage(request, id, env) {
+  if (!isValidId(id)) return fail('内容不存在', 404);
+  const page = await getPage(env, id);
+  if (!page) return fail('内容不存在', 404);
+
+  if (page.owner) {
+    const me = await readSession(env, request);
+    if (me !== page.owner) return fail('这一页已经被认领了', 403);
+    return json({ ok: true, owner: page.owner });
+  }
+
+  const openid = await readSession(env, request);
+  if (!openid) return fail('先登录微信再认领', 401);
+
+  page.owner = openid;
+  page.pin = undefined; // 改成按身份校验后，口令就没必要了
+  await putPage(env, page);
+  return json({ ok: true, owner: openid });
 }
 
 /* ---------------------------- 内容校验 ---------------------------- */
@@ -132,8 +242,9 @@ function validatePage(input) {
 
   // 可选：纯图模式，页面上不显示标题、日期、页脚
   const bare = input.bare === true || input.bare === 'true';
+  const paged = input.paged === true || input.paged === 'true';
 
-  return { title, blocks, pin, bare };
+  return { title, blocks, pin, bare, paged };
 }
 
 /* ------------------------------ 接口 ------------------------------ */
@@ -158,6 +269,7 @@ async function apiCreatePage(request, env) {
   };
   if (result.pin) page.pin = await hashPin(result.pin);
   if (result.bare) page.bare = true;
+  if (result.paged) page.paged = true;
 
   await putPage(env, page);
 
@@ -169,15 +281,19 @@ async function apiCreatePage(request, env) {
     blockCount: page.blocks.length,
     locked: !!page.pin,
     bare: !!page.bare,
+    paged: !!page.paged,
   });
 }
 
-async function apiGetPage(id, env) {
+async function apiGetPage(id, env, request) {
   if (!isValidId(id)) return fail('内容不存在', 404);
   const page = await getPage(env, id);
   if (!page) return fail('内容不存在', 404);
 
-  if (page.pin) {
+  if (page.owner) {
+    const me = await readSession(env, request);
+    if (me !== page.owner) return fail('这一页只有主人能看', 403);
+  } else if (page.pin) {
     return json({ id: page.id, title: page.title, createdAt: page.createdAt, locked: true });
   }
 
@@ -188,6 +304,7 @@ async function apiGetPage(id, env) {
     createdAt: page.createdAt,
     views: page.views || 0,
     bare: !!page.bare,
+    paged: !!page.paged,
   });
 }
 
@@ -195,8 +312,24 @@ async function apiUnlockPage(request, id, env) {
   if (!isValidId(id)) return fail('内容不存在', 404);
   const page = await getPage(env, id);
   if (!page) return fail('内容不存在', 404);
+
+  // 已经认领过的页面只认 openid，口令不再生效
+  if (page.owner) {
+    const me = await readSession(env, request);
+    if (me !== page.owner) return fail('这一页只有主人能看', 403);
+    return json({
+      id: page.id,
+      title: page.title,
+      blocks: page.blocks,
+      createdAt: page.createdAt,
+      views: page.views || 0,
+      bare: !!page.bare,
+      paged: !!page.paged,
+    });
+  }
+
   if (!page.pin) {
-    return json({ id: page.id, title: page.title, blocks: page.blocks, createdAt: page.createdAt, bare: !!page.bare });
+    return json({ id: page.id, title: page.title, blocks: page.blocks, createdAt: page.createdAt, bare: !!page.bare, paged: !!page.paged });
   }
 
   let body;
@@ -216,6 +349,7 @@ async function apiUnlockPage(request, id, env) {
     createdAt: page.createdAt,
     views: page.views || 0,
     bare: !!page.bare,
+    paged: !!page.paged,
   });
 }
 
@@ -301,8 +435,21 @@ async function showPage(id, env, ctx, request) {
   const page = await getPage(env, id);
   if (!page) return html(renderNotFound(), 404);
 
+  // 认领过的页面：只按 openid 判断，浏览器里带 ?t=令牌 看
+  if (page.owner) {
+    const url = new URL(request.url);
+    const queryToken = url.searchParams.get('t') || '';
+    const me = queryToken ? await readSessionFromToken(env, queryToken) : await readSession(env, request);
+    if (me !== page.owner) {
+      return new Response(renderNoAccess(), {
+        status: 403,
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
+  }
+
   // 带口令的内容：页面源码里不含任何正文，输对口令才吐出来
-  if (page.pin) {
+  if (page.pin && !page.owner) {
     let error = '';
     if (request && request.method === 'POST') {
       let form = null;
@@ -357,6 +504,18 @@ export default {
         return await apiCreatePage(request, env);
       }
 
+      if (path === '/api/wx/login' && request.method === 'POST') {
+        return await apiWxLogin(request, env);
+      }
+
+      if (path.startsWith('/api/page/') && path.endsWith('/claim') && request.method === 'POST') {
+        return await apiClaimPage(
+          request,
+          path.slice('/api/page/'.length, -'/claim'.length).replace(/\/$/, ''),
+          env
+        );
+      }
+
       if (path.startsWith('/api/page/') && path.endsWith('/unlock') && request.method === 'POST') {
         return await apiUnlockPage(
           request,
@@ -366,7 +525,7 @@ export default {
       }
 
       if (path.startsWith('/api/page/') && request.method === 'GET') {
-        return await apiGetPage(path.slice('/api/page/'.length).replace(/\/$/, ''), env);
+        return await apiGetPage(path.slice('/api/page/'.length).replace(/\/$/, ''), env, request);
       }
 
       if (path === '/api/up/init' && request.method === 'POST') {

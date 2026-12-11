@@ -8,6 +8,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { createHmac } from 'node:crypto';
 import worker from '../worker/src/index.js';
 
 const require = createRequire(import.meta.url);
@@ -34,6 +35,7 @@ function makeEnv() {
   return {
     STORAGE: 'local',
     PUBLIC_BASE: '',
+    SESSION_SECRET: 'test-secret',
     KV: {
       async get(key, type) {
         const v = kv.get(key);
@@ -95,6 +97,18 @@ function call(env, path, options = {}) {
 
 function jsonBody(obj) {
   return { body: JSON.stringify(obj), headers: { 'Content-Type': 'application/json' } };
+}
+
+/** 跟 Worker 里 signSession 同一套算法，造一个测试令牌 */
+async function signForTest(openid) {
+  const secret = 'test-secret';
+  const payload = Buffer.from(openid, 'utf8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+  const sig = createHmac('sha256', secret).update(payload).digest('hex');
+  return payload + '.' + sig;
 }
 
 /* --------------------------- 二维码渲染与识别 --------------------------- */
@@ -420,7 +434,87 @@ async function main() {
   check('图片还在，且能点击放大', bareHtml.includes('class="zoom"'));
   check('body 带 bare 标记（铺满、无白卡）', bareHtml.includes('body class="bare"'));
 
-  console.log('\n[11] 抓取与索引');
+  const paged = await call(env, '/api/page', {
+    method: 'POST',
+    ...jsonBody({
+      title: '一屏一张',
+      blocks: [
+        { type: 'image', url: 'https://example.com/1.jpg' },
+        { type: 'image', url: 'https://example.com/2.jpg' },
+        { type: 'image', url: 'https://example.com/3.jpg' },
+      ],
+      bare: true,
+      paged: true,
+    }),
+  });
+  const pagedBody = await paged.json();
+  const pagedHtml = await (await call(env, '/p/' + pagedBody.id)).text();
+  check('接受 paged', pagedBody.paged === true);
+  check('body 带 paged 标记', pagedHtml.includes('body class="bare paged"'));
+  const order = [...pagedHtml.matchAll(/class="zoom" href="([^"]+)"/g)].map((m) => m[1]);
+  check('按传入顺序排', order.join(',') === 'https://example.com/1.jpg,https://example.com/2.jpg,https://example.com/3.jpg', order.length + ' 张');
+
+  console.log('\n[11] 认领到微信身份');
+  const mine = 'oTestOpenid_1234567890';
+  const token = await signForTest(mine);
+
+  const owned = await call(env, '/api/page', {
+    method: 'POST',
+    ...jsonBody({
+      title: '认领测试',
+      blocks: [{ type: 'image', url: 'https://example.com/only-me.jpg' }],
+      pin: '1234',
+      bare: true,
+      paged: true,
+    }),
+  });
+  const ownedBody = await owned.json();
+
+  const beforeClaim = await call(env, '/p/' + ownedBody.id);
+  check('认领前还是口令页', (await beforeClaim.text()).includes('输入口令'));
+
+  const claim = await call(env, '/api/page/' + ownedBody.id + '/claim', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  const claimBody = await claim.json();
+  check('认领成功', claim.status === 200 && claimBody.owner === mine);
+
+  const noToken = await call(env, '/p/' + ownedBody.id);
+  const noTokenHtml = await noToken.text();
+  check('别人打开：没有内容', noToken.status === 403 && !noTokenHtml.includes('only-me.jpg'));
+  check('别人打开：提示只有本人能看', noTokenHtml.includes('只有本人能看'));
+
+  const withToken = await call(env, '/p/' + ownedBody.id + '?t=' + token);
+  const withTokenHtml = await withToken.text();
+  check('本人打开（带令牌）：看到内容', withToken.status === 200 && withTokenHtml.includes('only-me.jpg'));
+
+  const apiNoToken = await call(env, '/api/page/' + ownedBody.id);
+  check('接口：没令牌 403', apiNoToken.status === 403);
+
+  const apiWithToken = await call(env, '/api/page/' + ownedBody.id, {
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  const apiWithBody = await apiWithToken.json();
+  check('接口：带令牌给内容', apiWithToken.status === 200 && apiWithBody.blocks.length === 1);
+  check('认领后口令失效', apiWithBody.pin === undefined);
+
+  const forged = 'nonexistent.deadbeef';
+  const apiForged = await call(env, '/api/page/' + ownedBody.id, {
+    headers: { Authorization: 'Bearer ' + forged },
+  });
+  check('伪造令牌被拒', apiForged.status === 403);
+
+  const otherClaim = await call(env, '/api/page/' + ownedBody.id + '/claim', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + (await signForTest('oSomeoneElse')) },
+  });
+  check('别人抢不走已认领的页面', otherClaim.status === 403);
+
+  const loginNoConfig = await call(env, '/api/wx/login', { method: 'POST', ...jsonBody({ code: 'x' }) });
+  check('没配 AppSecret 时明确报错', loginNoConfig.status === 500);
+
+  console.log('\n[12] 抓取与索引');
   const robots = await call(env, '/robots.txt');
   const robotsTxt = await robots.text();
   check('robots.txt 禁止全站收录', robotsTxt.includes('Disallow: /'));
