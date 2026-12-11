@@ -27,6 +27,13 @@ h1{font-size:24px;line-height:1.4;margin:0 0 10px;letter-spacing:.2px;word-break
 .m{margin:0 0 18px}
 .m:last-child{margin-bottom:0}
 .m img,.m video{display:block;width:100%;height:auto;border-radius:12px;background:#0e1015}
+.zoom{display:block;cursor:zoom-in;-webkit-tap-highlight-color:transparent}
+.lb{position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;
+  background:rgba(8,10,14,.95);opacity:0;pointer-events:none;transition:opacity .18s ease}
+.lb.on{opacity:1;pointer-events:auto}
+.lb img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}
+.lb-x{position:fixed;top:14px;right:14px;width:38px;height:38px;border:0;border-radius:50%;
+  background:rgba(255,255,255,.16);color:#fff;font-size:22px;line-height:38px;text-align:center;cursor:pointer}
 .foot{max-width:680px;margin:0 auto;padding:18px;text-align:center;font-size:12px;color:#a8adb8;line-height:1.7}
 .foot a{color:#8d94a3;text-decoration:none;border-bottom:1px solid #dcdfe6}
 @media (prefers-color-scheme:dark){
@@ -47,11 +54,11 @@ h1{font-size:24px;line-height:1.4;margin:0 0 10px;letter-spacing:.2px;word-break
       <p class="t">这个冬天，我们上了三款新品。
 
 手冲换了一支云南保山的豆子，日晒处理，喝起来先是一股红糖的甜，尾巴上带点柑橘的酸。店里的老客人说，像冬天晒过的被子。</p>
-      <figure class="m"><img src="assets/coffee-1.jpg" alt="手冲吧台"></figure>
+      <figure class="m"><a class="zoom" href="assets/coffee-1.jpg" target="_blank" rel="noopener"><img src="assets/coffee-1.jpg" alt="手冲吧台"></a></figure>
       <p class="t">新品一：桂花拿铁。冷萃打底，桂花糖浆只放 8 毫升，甜度刚好压住咖啡的苦。</p>
-      <figure class="m"><img src="assets/coffee-2.jpg" alt="拿铁拉花"></figure>
+      <figure class="m"><a class="zoom" href="assets/coffee-2.jpg" target="_blank" rel="noopener"><img src="assets/coffee-2.jpg" alt="拿铁拉花"></a></figure>
       <p class="t">新品二：巴斯克芝士蛋糕。表面烤到焦褐，中间是半流心的，配手冲很搭。</p>
-      <figure class="m"><img src="assets/coffee-3.jpg" alt="巴斯克芝士蛋糕"></figure>
+      <figure class="m"><a class="zoom" href="assets/coffee-3.jpg" target="_blank" rel="noopener"><img src="assets/coffee-3.jpg" alt="巴斯克芝士蛋糕"></a></figure>
       <p class="t">现场手冲的一段记录，9 秒：</p>
       <figure class="m"><video src="assets/demo.mp4" poster="assets/poster.jpg" controls playsinline webkit-playsinline preload="metadata"></video></figure>
       <p class="t">门店：深圳市南山区科技园（演示地址）
@@ -60,5 +67,43 @@ h1{font-size:24px;line-height:1.4;margin:0 0 10px;letter-spacing:.2px;word-break
   </div>
 </div>
 <div class="foot">扫码即看 · 图文与视频直达<br><a href="./">← 返回演示首页</a></div>
+<script>
+(function(){
+  var lb=null,im=null;
+  function walk(el){
+    while(el&&el!==document.body){
+      if(el.className&&(' '+el.className+' ').indexOf(' zoom ')>-1) return el;
+      el=el.parentNode;
+    }
+    return null;
+  }
+  function close(){
+    if(!lb) return;
+    lb.className='lb';
+    document.body.style.overflow='';
+  }
+  function open(src){
+    if(!lb){
+      lb=document.createElement('div');lb.className='lb';
+      im=document.createElement('img');
+      var x=document.createElement('button');x.className='lb-x';x.setAttribute('aria-label','关闭');
+      x.innerHTML='&times;';
+      lb.appendChild(im);lb.appendChild(x);
+      document.body.appendChild(lb);
+      lb.addEventListener('click',function(e){
+        if(e.target===lb||e.target.className==='lb-x') close();
+      });
+      document.addEventListener('keydown',function(e){ if(e.keyCode===27) close(); });
+    }
+    im.src=src;lb.className='lb on';document.body.style.overflow='hidden';
+  }
+  document.addEventListener('click',function(e){
+    var a=walk(e.target);
+    if(!a) return;
+    if(e.preventDefault) e.preventDefault();
+    open(a.getAttribute('href'));
+  },false);
+})();
+</script>
 </body>
 </html>

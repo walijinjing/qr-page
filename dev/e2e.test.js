@@ -179,6 +179,11 @@ async function main() {
   check('标题渲染出来了', html.includes('周末去海边'));
   check('文字块渲染并保留换行', html.includes('风很大，浪也很好。'));
   check('图片渲染成 img', html.includes('<img src="https://cdn.example.com/a.jpg"'));
+  check(
+    '图片外面包了放大链接（点击可看原图）',
+    html.includes('<a class="zoom" href="https://cdn.example.com/a.jpg"')
+  );
+  check('页面带放大浮层的脚本和样式', html.includes('.lb{') && html.includes("lb.className='lb on'"));
   check('视频渲染成 video 且带 poster', html.includes('<video src="https://cdn.example.com/a.mp4"') && html.includes('poster='));
   check('视频标签带 playsinline（微信/支付宝内联播放必需）', html.includes('playsinline'));
 

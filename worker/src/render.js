@@ -27,9 +27,10 @@ function renderBlock(block) {
   if (block.type === 'image') {
     const src = safeUrl(block.url);
     if (!src) return '';
-    return `<figure class="m"><img src="${escapeHtml(src)}" alt="${escapeHtml(
+    // 包一层链接：JS 正常时是浮层放大，JS 失效时也能直接打开原图
+    return `<figure class="m"><a class="zoom" href="${escapeHtml(src)}" target="_blank" rel="noopener"><img src="${escapeHtml(src)}" alt="${escapeHtml(
       block.alt || ''
-    )}" loading="lazy"></figure>`;
+    )}" loading="lazy"></a></figure>`;
   }
 
   if (block.type === 'video') {
@@ -73,6 +74,13 @@ h1{font-size:24px;line-height:1.4;margin:0 0 10px;letter-spacing:.2px;word-break
 .m{margin:0 0 18px}
 .m:last-child{margin-bottom:0}
 .m img,.m video{display:block;width:100%;height:auto;border-radius:12px;background:#0e1015}
+.zoom{display:block;cursor:zoom-in;-webkit-tap-highlight-color:transparent}
+.lb{position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;
+  background:rgba(8,10,14,.95);opacity:0;pointer-events:none;transition:opacity .18s ease}
+.lb.on{opacity:1;pointer-events:auto}
+.lb img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}
+.lb-x{position:fixed;top:14px;right:14px;width:38px;height:38px;border:0;border-radius:50%;
+  background:rgba(255,255,255,.16);color:#fff;font-size:22px;line-height:38px;text-align:center;cursor:pointer}
 .foot{max-width:680px;margin:0 auto;padding:18px;text-align:center;font-size:12px;color:#a8adb8;line-height:1.7}
 @media (prefers-color-scheme:dark){
   body{background:#101216;color:#e8eaef}
@@ -117,6 +125,44 @@ ${blocks}
   </div>
 </div>
 <div class="foot">扫码即看 · 图文与视频直达</div>
+<script>
+(function(){
+  var lb=null,im=null;
+  function walk(el){
+    while(el&&el!==document.body){
+      if(el.className&&(' '+el.className+' ').indexOf(' zoom ')>-1) return el;
+      el=el.parentNode;
+    }
+    return null;
+  }
+  function close(){
+    if(!lb) return;
+    lb.className='lb';
+    document.body.style.overflow='';
+  }
+  function open(src){
+    if(!lb){
+      lb=document.createElement('div');lb.className='lb';
+      im=document.createElement('img');
+      var x=document.createElement('button');x.className='lb-x';x.setAttribute('aria-label','关闭');
+      x.innerHTML='&times;';
+      lb.appendChild(im);lb.appendChild(x);
+      document.body.appendChild(lb);
+      lb.addEventListener('click',function(e){
+        if(e.target===lb||e.target.className==='lb-x') close();
+      });
+      document.addEventListener('keydown',function(e){ if(e.keyCode===27) close(); });
+    }
+    im.src=src;lb.className='lb on';document.body.style.overflow='hidden';
+  }
+  document.addEventListener('click',function(e){
+    var a=walk(e.target);
+    if(!a) return;
+    if(e.preventDefault) e.preventDefault();
+    open(a.getAttribute('href'));
+  },false);
+})();
+</script>
 </body>
 </html>`;
 }

@@ -67,7 +67,12 @@ Page({
 
   previewImage(e) {
     const url = e.currentTarget.dataset.url;
-    if (url) wx.previewImage({ urls: [url] });
+    if (!url) return;
+    // 把所有图片一起传进去，放大后可以左右滑动切换，双指可缩放
+    const urls = ((this.data.page && this.data.page.blocks) || [])
+      .filter((b) => b.type === 'image')
+      .map((b) => b.url);
+    wx.previewImage({ urls: urls.length ? urls : [url], current: url });
   },
 
   copyLink() {
